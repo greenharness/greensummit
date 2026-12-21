@@ -299,10 +299,7 @@ enum Table {
     MemberDependency,
 }
 
-fn table_of(name: &str, array: bool, members: &[String]) -> Table {
-    if array {
-        return Table::Other;
-    }
+fn table_of(name: &str, members: &[String]) -> Table {
     if name == "package" || name == "workspace.package" {
         return Table::Package;
     }
@@ -361,7 +358,11 @@ pub(crate) fn blank_cargo_toml(text: &str, members: &[String]) -> Result<Blanked
     for item in items(text)? {
         match item {
             Item::Header { name, array } => {
-                table = table_of(&name, array, members);
+                table = if array {
+                    Table::Other
+                } else {
+                    table_of(&name, members)
+                };
                 // A table opened twice is no valid TOML, and would reset the
                 // count below: refuse it rather than blank one of two versions.
                 if table == Table::Package && !package_tables.insert(name.clone()) {
@@ -523,7 +524,7 @@ impl Json<'_> {
         self.ws();
         match self.b.get(self.i) {
             Some(b'"') => self.string().map(|_| ()),
-            Some(b'{') => self.object(depth, &mut None).map(|_| ()),
+            Some(b'{') => self.object(depth).map(|_| ()),
             Some(b'[') => {
                 self.i += 1;
                 self.ws();
@@ -570,35 +571,30 @@ impl Json<'_> {
         }
     }
 
-    /// An object at the cursor. With `top` holding `Some`, the range of the
-    /// plain string value of its `version` member is recorded there.
-    fn object(
-        &mut self,
-        depth: usize,
-        top: &mut Option<Option<(usize, usize)>>,
-    ) -> Result<(), Malformed> {
+    /// An object at the cursor. At depth 0 it returns the range of the plain
+    /// string value of its `version` member; deeper, `None`.
+    fn object(&mut self, depth: usize) -> Result<Option<(usize, usize)>, Malformed> {
         self.eat(b'{')?;
         self.ws();
         if self.b.get(self.i) == Some(&b'}') {
             self.i += 1;
-            return Ok(());
+            return Ok(None);
         }
-        let mut seen = false;
+        let mut version = None;
         loop {
             self.ws();
             let (ks, ke, _) = self.string()?;
             self.eat(b':')?;
             self.ws();
-            if top.is_some() && &self.b[ks..ke] == b"version" {
-                if seen {
+            if depth == 0 && &self.b[ks..ke] == b"version" {
+                if version.is_some() {
                     return Err(Malformed);
                 }
-                seen = true;
                 let (s, e, escaped) = self.string()?;
                 if escaped {
                     return Err(Malformed);
                 }
-                *top = Some(Some((s, e)));
+                version = Some((s, e));
             } else {
                 self.value(depth + 1)?;
             }
@@ -607,7 +603,7 @@ impl Json<'_> {
                 Some(b',') => self.i += 1,
                 Some(b'}') => {
                     self.i += 1;
-                    return Ok(());
+                    return Ok(version);
                 }
                 _ => return Err(Malformed),
             }
@@ -616,12 +612,11 @@ impl Json<'_> {
 
     /// The whole document: one object, then the end.
     fn document(&mut self) -> Result<Option<(usize, usize)>, Malformed> {
-        let mut top = Some(None);
-        self.object(0, &mut top)?;
+        let version = self.object(0)?;
         self.ws();
         if self.i != self.b.len() {
             return Err(Malformed);
         }
-        Ok(top.flatten())
+        Ok(version)
     }
 }

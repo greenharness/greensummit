@@ -103,19 +103,20 @@ impl Fixture {
 
     /// Sign the HEAD tree for gate `test`, file it under every key the
     /// producer names in the inputs ref, and say whether the payload carries
-    /// a `canon-version` line. `strip` removes that line before signing, the
-    /// way an older signer would have written the block.
-    fn attest(&self, strip: bool) -> bool {
+    /// a `canon-version` line.
+    fn attest(&self) -> bool {
+        self.attest_with(|payload| payload.to_string())
+    }
+
+    /// `attest`, the block written the way an older signer would have: no
+    /// `canon-version` line.
+    fn attest_as_older_signer(&self) -> bool {
         self.attest_with(|payload| {
-            if strip {
-                payload
-                    .lines()
-                    .filter(|l| !l.starts_with("canon-version "))
-                    .map(|l| format!("{l}\n"))
-                    .collect()
-            } else {
-                payload.to_string()
-            }
+            payload
+                .lines()
+                .filter(|l| !l.starts_with("canon-version "))
+                .map(|l| format!("{l}\n"))
+                .collect()
         })
     }
 
@@ -132,8 +133,8 @@ impl Fixture {
     ) -> bool {
         let mut log = Vec::new();
         let att = attestation(&self.dir, tree, "test", PLATFORM, "t", &mut log);
-        let carries = att.payload.contains("\ncanon-version ");
         let payload = edit(&att.payload);
+        let carries = payload.contains("\ncanon-version ");
         std::fs::write(self.dir.join("payload"), &payload).unwrap();
         let _ = std::fs::remove_file(self.dir.join("payload.sig")); // absent on the first call
         run(
@@ -188,7 +189,7 @@ fn bump(f: &Fixture, to: &str) {
 #[test]
 fn a_version_bump_is_covered_by_version_form() {
     let f = Fixture::new("bump");
-    assert!(f.attest(false), "the signer writes canon-version");
+    assert!(f.attest(), "the signer writes canon-version");
     bump(&f, "1.1.0");
     f.commit("bump");
     let (gates, trail) = f.verdict();
@@ -199,7 +200,7 @@ fn a_version_bump_is_covered_by_version_form() {
 #[test]
 fn a_change_outside_the_version_fields_is_not_covered() {
     let f = Fixture::new("outside");
-    assert!(f.attest(false));
+    assert!(f.attest());
     bump(&f, "1.1.0");
     f.write("src.txt", "other code\n");
     f.commit("bump and code");
@@ -210,7 +211,7 @@ fn a_change_outside_the_version_fields_is_not_covered() {
 #[test]
 fn a_half_bump_is_not_covered() {
     let f = Fixture::new("half");
-    assert!(f.attest(false));
+    assert!(f.attest());
     f.write("Cargo.toml", &manifest("1.1.0"));
     f.commit("half bump");
     let (gates, trail) = f.verdict();
@@ -220,7 +221,10 @@ fn a_half_bump_is_not_covered() {
 #[test]
 fn a_block_from_an_older_signer_covers_nothing_by_version() {
     let f = Fixture::new("oldsigner");
-    f.attest(true);
+    assert!(
+        !f.attest_as_older_signer(),
+        "an older signer writes no canon-version"
+    );
     bump(&f, "1.1.0");
     f.commit("bump");
     let (gates, trail) = f.verdict();
@@ -234,7 +238,7 @@ fn a_gate_the_spec_does_not_exempt_is_not_covered() {
     // The spec names `lint` from the start: the signed gate is `test`.
     f.write(".github/greensummit-inputs", "@version-exempt lint\n");
     f.commit("exempt another gate");
-    assert!(f.attest(false));
+    assert!(f.attest());
     bump(&f, "1.1.0");
     f.commit("bump");
     let (gates, trail) = f.verdict();

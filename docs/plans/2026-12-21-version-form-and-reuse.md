@@ -26,7 +26,7 @@ greensummit: the version form; `@version-exempt` and `@version-files`; a signed
 - **Version form** (`fingerprint::version_form`): the canonical text
   (`canon_text`, plans zeroed) with, per file, the blob oid replaced by the
   oid of the blanked content, and the root `CHANGELOG.md` oid zeroed
-  (existence kept). Files read: workspace root and member `Cargo.toml`
+  (existence kept). Files read: every tracked `Cargo.toml`
   (`[workspace.package]`/`[package]` `version`, `=X` requirements on workspace
   members), source-less `Cargo.lock` `[[package]]` stanzas, root
   `package.json` `version`, each `@version-files` JSON's top-level `version`.
@@ -59,7 +59,7 @@ greensummit: the version form; `@version-exempt` and `@version-files`; a signed
   fixtures of the route run against the binary only.
 - **Where a leg records its tree and gates** (the panel's open question):
   a workflow command notice, `::notice title=greensummit-leg::tree=<T>
-  gates=<name>:<cmd-sha256>[,…]`, printed by the `reuse` sub-action's `record`
+  platform=<p> gates=<name>:<cmd-sha256>[,…]`, printed by the `reuse` sub-action's `record`
   mode (gates given as `name=command`, hashed) as the leg's last step. A notice annotation belongs to the job's check
   run, created by the forge's own CI app (`github-actions`), and is read back
   with `GET /check-runs/{id}/annotations`; a pull request's code cannot
@@ -93,9 +93,9 @@ No change to greengate, relais or any template (phases 3 to 6); no Forgejo
 
 ## Phases
 - [x] Phase 1 — `src/spec.rs`, `src/fingerprint.rs`, `src/format.rs`,
-  `src/produce.rs`, `src/verify.rs`, `src/reuse.rs`, `src/main.rs`,
-  `src/cli_sign.rs`, `tests/vectors/*`, `tests/*.sh`, `SPEC.md`: form,
-  directives, line, route, `reuse` command
+  `src/produce.rs`, `src/verify.rs`, `src/version.rs`,
+  `tests/version.rs`, `tests/vectors/*`, `tests/*.sh`, `SPEC.md`: form,
+  directives, line, route
 - [x] Phase 2 — `reuse/action.yml`, `reuse/reuse.sh`, `tests/reuse.sh`, `tests/fake/gh`, `Makefile`, `README.md`, `CHANGELOG.md`: the sub-action
 - [ ] Phase 3 — release (its own `chore/release-2.1.0` PR): `Cargo.toml`, `Cargo.lock`, `RELEASE`, tag `v2.1.0` pushed
 
@@ -108,7 +108,7 @@ No change to greengate, relais or any template (phases 3 to 6); no Forgejo
   twice has no form; phases ticked.
 
 ## Verification
-(Observed 2026-12-21: `cargo test --test version` on b04a727: the control covers `test` (by version form), the opt-out covers nothing; the push gates (`greengate land`) run the full suite on the pushed head. Earlier: relais verification of phase 1, `make check` exit 0 in 1078 s; after the review fixes `cargo test`, `make lint` and `make reuse-test` exit 0 on the branch. `make conformance` and `make compat` ran in that `make check`; the old-verifier legs are `make compat` (frozen 1.x verifiers) and `tests/version.rs` (new verifier, block with no `canon-version`).)
+(Observed 2026-12-21: after the whole-branch review's fixes `cargo test` and `make lint` exit 0 (the version tests: `tests/version.rs`, 7 pass, the control covers `test` (by version form), the opt-out covers nothing; negative fixtures in `src/tests.rs`: `an_invalid_version_has_no_form`, `a_malformed_or_ambiguous_manifest_has_no_form`, `a_half_bump_*`). Earlier, on b04a727: `cargo test --test version`: the control covers `test` (by version form), the opt-out covers nothing; the push gates (`greengate land`) run the full suite on the pushed head. Earlier: relais verification of phase 1, `make check` exit 0 in 1078 s; after the review fixes `cargo test`, `make lint` and `make reuse-test` exit 0 on the branch. `make conformance` and `make compat` ran in that `make check`; the old-verifier legs are `make compat` (frozen 1.x verifiers) and `tests/version.rs` (new verifier, block with no `canon-version`).)
 - `make check` exits 0
 - negative fixtures: an invalid version, a malformed manifest, a change
   outside the fields, two version strings, a non-version byte changed: no

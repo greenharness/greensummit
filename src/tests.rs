@@ -1176,9 +1176,7 @@ fn bound_platform_reads_only_a_closed_arch_and_os_after_the_last_at() {
     }
 }
 
-// ---------------------------------------------------------------------------
 // The version form (SPEC.md, "Version form")
-// ---------------------------------------------------------------------------
 
 const CARGO_TOML: &str =
     "[package]\nname = \"demo\"\nversion = \"VERSION\"\n\n[dependencies]\nserde = \"1.0.0\"\n";
@@ -1189,14 +1187,14 @@ fn at(template: &str, version: &str) -> String {
 }
 
 /// The version form of a repository committing `files`, with `spec_text` as
-/// its spec; `n` keeps the scratch directories apart.
+/// its spec; `name` keeps the scratch directories apart.
 fn form_of(name: &str, files: &[(&str, &str)], spec_text: &str) -> Result<String, FpError> {
     let mut all: Vec<(&str, &str)> = files.to_vec();
     all.push((".github/greensummit-inputs", spec_text));
     let (repo, tree) = committed(name, &all);
     let spec = parse_spec(spec_text.as_bytes()).unwrap();
     let got = version_form(&repo, &tree, &spec);
-    let _ = std::fs::remove_dir_all(&repo);
+    let _ = std::fs::remove_dir_all(&repo); // temp dir cleanup; a leftover is harmless
     got
 }
 
