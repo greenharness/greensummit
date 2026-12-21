@@ -1334,6 +1334,10 @@ fn a_malformed_or_ambiguous_manifest_has_no_form() {
             "version twice",
             "{\"version\":\"1.0.0\",\"version\":\"1.0.0\"}",
         ),
+        (
+            "version twice, one key escaped",
+            "{\"version\":\"1.0.0\",\"versio\\u006e\":\"2.0.0\"}",
+        ),
         ("truncated", "{\"version\":\"1.0.0\""),
         ("trailing junk", "{\"version\":\"1.0.0\"} x"),
         ("escaped version", "{\"version\":\"1\\u002e0.0\"}"),

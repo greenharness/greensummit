@@ -583,7 +583,11 @@ impl Json<'_> {
         let mut version = None;
         loop {
             self.ws();
-            let (ks, ke, _) = self.string()?;
+            let (ks, ke, key_escaped) = self.string()?;
+            // An escaped top-level key could spell `version` past the byte comparison below.
+            if depth == 0 && key_escaped {
+                return Err(Malformed);
+            }
             self.eat(b':')?;
             self.ws();
             if depth == 0 && &self.b[ks..ke] == b"version" {
