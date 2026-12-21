@@ -23,6 +23,7 @@
 #
 # Exit: 0 answered, 2 invalid invocation. GH_TOKEN / GITHUB_TOKEN reach `gh`.
 set -u
+set -f # annotation text is split on blanks and commas below, never globbed
 
 APP=github-actions
 TITLE=greensummit-leg
@@ -140,9 +141,7 @@ messages=$(printf '%s' "$notes" | jq -r --arg t "$TITLE" '.[] | select(.title ==
 
 field() { # message key
     local w
-    set -f
-    for w in $1; do case $w in "$2="*) printf '%s' "${w#*=}"; set +f; return 0 ;; esac; done
-    set +f
+    for w in $1; do case $w in "$2="*) printf '%s' "${w#*=}"; return 0 ;; esac; done
     return 1
 }
 

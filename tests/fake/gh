@@ -6,6 +6,7 @@ set -u
 [ "${1:-}" = api ] || { echo "fake gh: unsupported command ${1:-}" >&2; exit 1; }
 [ -z "${GREENSUMMIT_FAKE_GH_FAIL:-}" ] || { echo "fake gh: HTTP 500" >&2; exit 1; }
 path=${2:?}
+[ -z "${GREENSUMMIT_FAKE_GH_LOG:-}" ] || printf '%s\n' "$path" >> "$GREENSUMMIT_FAKE_GH_LOG"
 path=${path%%\?*}
 file=${GREENSUMMIT_FAKE_GH:?}/${path//\//_}
 [ -f "$file" ] || { echo "fake gh: HTTP 404 $path" >&2; exit 1; }

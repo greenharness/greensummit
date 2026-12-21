@@ -97,9 +97,8 @@ No change to greengate, relais or any template (phases 3 to 6); no Forgejo
   `src/produce.rs`, `src/verify.rs`, `src/reuse.rs`, `src/main.rs`,
   `src/cli_sign.rs`, `tests/vectors/*`, `tests/*.sh`, `SPEC.md`: form,
   directives, line, route, `reuse` command
-- [x] Phase 2 — `reuse/action.yml`, `README.md`, `CHANGELOG.md`, `Cargo.toml`,
-  `Cargo.lock`: the sub-action and 2.1.0
-- [ ] Phase 3 — release: PR merged, `RELEASE`, tag `v2.1.0` pushed
+- [x] Phase 2 — `reuse/action.yml`, `reuse/reuse.sh`, `README.md`, `CHANGELOG.md`: the sub-action
+- [ ] Phase 3 — release (its own `chore/release-2.1.0` PR): `Cargo.toml`, `Cargo.lock`, `RELEASE`, tag `v2.1.0` pushed
 
 ## Implementation review
 - implementation-review (opus): approve-with-changes, 9 findings. Fixed: plan

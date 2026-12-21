@@ -102,4 +102,17 @@ world completed success github-actions "$GOOD_MSG"
 rm "$FAKE/repos_${REPO/\//_}_check-runs_5_annotations"
 expect "annotations unreadable" "$NO_GATES"$'\nsummary=ran: cannot read annotations of run 777'
 
+world completed success github-actions "tree=$TREE platform=$PLAT gates="
+expect "empty gates" "$NO_GATES"$'\nsummary=ran: run 777 recorded no gate'
+world completed success github-actions "tree=$TREE platform=aarch64-macos gates=build:$H_BUILD"
+expect "another platform" "$NO_GATES"$'\nsummary=ran: run 777 recorded another platform than '"$PLAT"
+# A matrix job name has blanks and parentheses: the query carries them encoded.
+JOB='unit tests (ubuntu)'
+world completed success github-actions "$GOOD_MSG"
+LOG=$WORK/gh.log
+: > "$LOG"
+GREENSUMMIT_FAKE_GH_LOG=$LOG run_reuse > /dev/null
+if grep -q 'check_name=unit%20tests%20%28ubuntu%29' "$LOG"; then ok "the job name is URL-encoded"; else fail "the job name is URL-encoded" "$(cat "$LOG")"; fi
+JOB='test'
+
 summary
