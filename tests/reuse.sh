@@ -63,6 +63,8 @@ expect() { # name expected-stdout [flags...]
     local name=$1 want=$2 got
     shift 2
     got=$(run_reuse "$@")
+    local rc=$?
+    if [ "$rc" -ne 0 ]; then fail "$name" "exit $rc, not 0"; return; fi
     if [ "$got" = "$want" ]; then ok "$name"; else fail "$name" "want: $want / got: $got"; fi
 }
 
@@ -94,6 +96,15 @@ world completed success github-actions -
 expect "no annotation" "$NO_GATES"$'\nsummary=ran: run 777 has no greensummit-leg annotation'
 world completed success github-actions "$GOOD_MSG" some-other-title
 expect "annotation of another title" "$NO_GATES"$'\nsummary=ran: run 777 has no greensummit-leg annotation'
+world completed success github-actions "$GOOD_MSG"
+put "repos/$REPO/actions/runs/$RUN" '{"path":".github/workflows/other.yml"}'
+put "repos/$REPO/actions/runs/600" '{"path":".github/workflows/other.yml"}'
+expect "another workflow" "$NO_GATES"$'\nsummary=ran: no completed run of job test in .github/workflows/ci.yml on '"$PRHEAD"
+world completed success github-actions "tree=$TREE platform=$PLAT gates=bu/ild:$H_BUILD"
+expect "a gate name the spec could not declare" "$NO_GATES"$'\nsummary=ran: run 777 has a malformed greensummit-leg annotation'
+(cd "$SRC" && PATH="$HERE/tests/fake:$PATH" GREENSUMMIT_FAKE_GH=$FAKE GREENSUMMIT_FAKE_GH_FAIL=1 bash "$REUSE" reuse \
+    --repo "$REPO" --workflow "$WF" --job "$JOB" --platform "$PLAT" --gates "nonsense" > /dev/null 2>&1); rc=$?
+if [ "$rc" -eq 2 ]; then ok "a bad --gates is refused even when the forge cannot be read"; else fail "a bad --gates is refused even when the forge cannot be read" "exit $rc"; fi
 world completed success github-actions "tree=$TREE platform=$PLAT gates=build"
 expect "malformed notice" "$NO_GATES"$'\nsummary=ran: run 777 has a malformed greensummit-leg annotation'
 world completed success github-actions "$GOOD_MSG"

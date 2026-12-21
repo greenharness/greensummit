@@ -288,4 +288,5 @@ fn a_verifier_tree_that_opted_out_ignores_a_signed_canon_version() {
         bumped_with_a_reachable_claim("verifieroptout", "@version-exempt test\n@plan-exempt off\n");
     assert!(gates.is_empty(), "{trail}");
     assert!(!trail.contains("(by version form)"), "{trail}");
+    assert!(trail.contains("planExempt is off here"), "{trail}");
 }

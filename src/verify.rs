@@ -506,6 +506,7 @@ impl Judge<'_> {
                 union(&mut self.verified_under, std::iter::once(verified_under));
             }
             self.canon_used |= canon_matches && !accepted.is_empty();
+            self.version_used |= by_version && !accepted.is_empty();
             let want = self.require_platform.unwrap_or("any");
             let mut reason = format!("attested on {ran_on} by {signer}{how}, this leg is {want}");
             if !accepted.is_empty() {

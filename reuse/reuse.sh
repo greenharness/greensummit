@@ -93,6 +93,10 @@ esac
 [ -n "$repo" ] && [ -n "$workflow" ] && [ -n "$job" ] || { echo "reuse.sh: reuse needs --repo, --workflow and --job" >&2; exit 2; }
 [ -n "$leg" ] || leg=$job
 
+# A usage error is a usage error whatever the forge answers.
+want=
+if [ -n "$gates" ]; then want=$(gate_pairs "$gates") || exit 2; fi
+
 ran() { # reason
     printf 'gates=\nreused=false\nsummary=ran: %s\n' "$1"
     exit 0
@@ -167,7 +171,13 @@ while IFS= read -r message; do
     old_ifs=$IFS; IFS=,
     for pair in $n_gates; do
         case $pair in
-            ?*:*) h=${pair#*:}; case $h in *[!0-9a-f]*) ok_gates= ;; esac; [ "${#h}" -eq 64 ] || ok_gates= ;;
+            ?*:*)
+                h=${pair#*:}
+                case $h in *[!0-9a-f]*) ok_gates= ;; esac
+                [ "${#h}" -eq 64 ] || ok_gates=
+                # a gate name the spec could never declare is not a gate
+                case ${pair%%:*} in [!A-Za-z0-9]* | *[!A-Za-z0-9._-]*) ok_gates= ;; esac
+                [ "${#pair}" -le $((64 + 1 + 64)) ] || ok_gates= ;;
             *) ok_gates= ;;
         esac
     done
@@ -187,8 +197,6 @@ if [ -z "$recorded" ]; then
     ran "run $run_id recorded another tree than $tree"
 fi
 
-want=
-if [ -n "$gates" ]; then want=$(gate_pairs "$gates") || exit 2; fi
 names=
 old_ifs=$IFS; IFS=,
 for pair in $recorded; do
