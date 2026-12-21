@@ -97,7 +97,7 @@ No change to greengate, relais or any template (phases 3 to 6); no Forgejo
   `src/produce.rs`, `src/verify.rs`, `src/reuse.rs`, `src/main.rs`,
   `src/cli_sign.rs`, `tests/vectors/*`, `tests/*.sh`, `SPEC.md`: form,
   directives, line, route, `reuse` command
-- [x] Phase 2 — `reuse/action.yml`, `reuse/reuse.sh`, `README.md`, `CHANGELOG.md`: the sub-action
+- [x] Phase 2 — `reuse/action.yml`, `reuse/reuse.sh`, `tests/reuse.sh`, `tests/fake/gh`, `Makefile`, `README.md`, `CHANGELOG.md`: the sub-action
 - [ ] Phase 3 — release (its own `chore/release-2.1.0` PR): `Cargo.toml`, `Cargo.lock`, `RELEASE`, tag `v2.1.0` pushed
 
 ## Implementation review
@@ -109,7 +109,7 @@ No change to greengate, relais or any template (phases 3 to 6); no Forgejo
   twice has no form; phases ticked.
 
 ## Verification
-(Observed 2026-12-21: relais verification of phase 1, `make check` exit 0 in 1078 s; after the review fixes `cargo test`, `make lint` and `make reuse-test` exit 0 on the branch. `make conformance` and `make compat` ran in that `make check`; the old-verifier legs are `make compat` (frozen 1.x verifiers) and `tests/version.rs` (new verifier, block with no `canon-version`).)
+(Observed 2026-12-21; final `make check` on the pushed head recorded below: relais verification of phase 1, `make check` exit 0 in 1078 s; after the review fixes `cargo test`, `make lint` and `make reuse-test` exit 0 on the branch. `make conformance` and `make compat` ran in that `make check`; the old-verifier legs are `make compat` (frozen 1.x verifiers) and `tests/version.rs` (new verifier, block with no `canon-version`).)
 - `make check` exits 0
 - negative fixtures: an invalid version, a malformed manifest, a change
   outside the fields, two version strings, a non-version byte changed: no

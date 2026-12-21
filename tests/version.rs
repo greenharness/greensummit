@@ -121,10 +121,15 @@ impl Fixture {
 
     /// `attest`, with the payload rewritten by `edit` before it is signed.
     fn attest_with(&self, edit: impl Fn(&str) -> String) -> bool {
-        self.attest_with_tree(&self.tree(), edit)
+        self.attest_with_tree(&self.tree(), &[], edit)
     }
 
-    fn attest_with_tree(&self, tree: &str, edit: impl Fn(&str) -> String) -> bool {
+    fn attest_with_tree(
+        &self,
+        tree: &str,
+        extra_keys: &[String],
+        edit: impl Fn(&str) -> String,
+    ) -> bool {
         let mut log = Vec::new();
         let att = attestation(&self.dir, tree, "test", PLATFORM, "t", &mut log);
         let carries = att.payload.contains("\ncanon-version ");
@@ -138,7 +143,7 @@ impl Fixture {
         );
         let sig = std::fs::read_to_string(self.dir.join("payload.sig")).unwrap();
         let block = format!("{}\n\n{}", payload.trim_end(), sig.trim_end());
-        for k in &att.input_keys {
+        for k in att.input_keys.iter().chain(extra_keys) {
             git(
                 &self.dir,
                 &[
@@ -236,23 +241,20 @@ fn a_gate_the_spec_does_not_exempt_is_not_covered() {
     assert!(gates.is_empty(), "{trail}");
 }
 
-#[test]
-fn a_verifier_tree_that_opted_out_ignores_a_signed_canon_version() {
-    let f = Fixture::new("verifieroptout");
-    // The tree the verifier will check: bumped, and opted out of the canonical route.
-    let spec = "@version-exempt test\n@plan-exempt off\n";
-    let spec_parsed = greensummit::spec::parse_spec(spec.as_bytes()).unwrap();
+/// Sign the first tree with a `canon-version` equal to the form of the
+/// bumped tree the verifier then checks, filed under that form's own key so
+/// the verifier can reach it; `spec` is the bumped tree's spec.
+fn bumped_with_a_reachable_claim(name: &str, spec: &str) -> (Vec<String>, String) {
+    let f = Fixture::new(name);
+    let parsed = greensummit::spec::parse_spec(spec.as_bytes()).unwrap();
     let signed_tree = f.tree();
     bump(&f, "1.1.0");
     f.write(".github/greensummit-inputs", spec);
-    f.commit("bump and opt out");
-    let here = greensummit::fingerprint::version_form(&f.dir, &f.tree(), &spec_parsed)
-        .expect("the opted-out tree still has a form, were the route open");
-    // Sign a block, on the first tree, whose canon-version is that very form:
-    // only the closed canonical route can refuse it.
-    let att = attestation(&f.dir, &signed_tree, "test", PLATFORM, "t", &mut Vec::new());
-    assert!(att.payload.contains("\ncanon-version "));
-    f.attest_with_tree(&signed_tree, |p| {
+    f.commit("bump, new spec");
+    let here = greensummit::fingerprint::version_form(&f.dir, &f.tree(), &parsed)
+        .expect("the bumped tree has a form, were the route open");
+    let reach = greensummit::fingerprint::version_key(&f.dir, &here).unwrap();
+    f.attest_with_tree(&signed_tree, &[reach], |p| {
         p.lines()
             .map(|l| {
                 if l.starts_with("canon-version ") {
@@ -263,6 +265,21 @@ fn a_verifier_tree_that_opted_out_ignores_a_signed_canon_version() {
             })
             .collect()
     });
-    let (gates, trail) = f.verdict();
+    f.verdict()
+}
+
+#[test]
+fn a_claim_the_verifier_can_reach_covers_a_named_gate_by_version() {
+    // The control of the next test: the same block, reachable, route open.
+    let (gates, trail) = bumped_with_a_reachable_claim("control", "@version-exempt test\n");
+    assert_eq!(gates, vec!["test".to_string()], "{trail}");
+    assert!(trail.contains("(by version form)"), "{trail}");
+}
+
+#[test]
+fn a_verifier_tree_that_opted_out_ignores_a_signed_canon_version() {
+    let (gates, trail) =
+        bumped_with_a_reachable_claim("verifieroptout", "@version-exempt test\n@plan-exempt off\n");
     assert!(gates.is_empty(), "{trail}");
+    assert!(!trail.contains("(by version form)"), "{trail}");
 }
