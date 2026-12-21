@@ -102,6 +102,9 @@ world completed success github-actions "$GOOD_MSG"
 rm "$FAKE/repos_${REPO/\//_}_check-runs_5_annotations"
 expect "annotations unreadable" "$NO_GATES"$'\nsummary=ran: cannot read annotations of run 777'
 
+world completed success github-actions "$GOOD_MSG"
+put "repos/$REPO/check-runs/5/annotations" "[{\"title\":\"greensummit-leg\",\"message\":\"$GOOD_MSG\"},{\"title\":\"greensummit-leg\",\"message\":\"$GOOD_MSG\"}]"
+expect "two notices, one echoed by another step" "$NO_GATES"$'\nsummary=ran: run 777 has more than one greensummit-leg annotation'
 world completed success github-actions "tree=$TREE platform=$PLAT gates="
 expect "empty gates" "$NO_GATES"$'\nsummary=ran: run 777 recorded no gate'
 world completed success github-actions "tree=$TREE platform=aarch64-macos gates=build:$H_BUILD"

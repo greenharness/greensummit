@@ -280,7 +280,16 @@ impl Judge<'_> {
             .is_some_and(|s| !s.version_exempt.is_empty());
         let v = if usable && self.canon_here().is_some() {
             let spec = self.spec.as_ref().expect("usable implies a spec");
-            version_form(&self.root, &self.head_tree, spec).ok()
+            match version_form(&self.root, &self.head_tree, spec) {
+                Ok(form) => Some(form),
+                Err(why) => {
+                    push_reason(
+                        &mut self.trail,
+                        format!("no version form here ({why:?}); the version route is not used"),
+                    );
+                    None
+                }
+            }
         } else {
             None
         };
@@ -480,6 +489,7 @@ impl Judge<'_> {
                 union(&mut self.covered, kept.iter().map(String::as_str));
                 union(&mut self.verified_under, std::iter::once(verified_under));
                 self.canon_used |= canon_matches;
+                self.version_used |= by_version;
                 push_reason(
                     &mut self.trail,
                     format!("covered by {signer} on {ran_on}{how}: {kept_str}"),

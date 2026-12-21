@@ -21,7 +21,7 @@
 #         the gates. With --gates, only a recorded gate whose command hash
 #         equals the command given here is kept.
 #
-# Exit: 0 answered, 2 invalid invocation. GH_TOKEN / GITHUB_TOKEN reach `gh`.
+# Exit: 0 answered, 1 record could not read HEAD, 2 invalid invocation. GH_TOKEN / GITHUB_TOKEN reach `gh`.
 set -u
 set -f # annotation text is split on blanks and commas below, never globbed
 
@@ -48,6 +48,10 @@ mode=$1
 shift
 leg=; repo=; workflow=; job=; platform=; gates=; sha=HEAD
 while [ $# -gt 0 ]; do
+    case $1 in
+        --leg|--repo|--workflow|--job|--platform|--gates|--sha)
+            [ $# -ge 2 ] || { echo "reuse.sh: $1 needs a value" >&2; exit 2; } ;;
+    esac
     case $1 in
         --leg)      leg=${2-};      shift 2 || exit 2 ;;
         --repo)     repo=${2-};     shift 2 || exit 2 ;;
@@ -100,7 +104,7 @@ command -v jq > /dev/null 2>&1 || ran "jq is not installed"
 tree=$(git rev-parse 'HEAD^{tree}' 2> /dev/null) || ran "no tree at HEAD"
 rev=$(git rev-parse "$sha" 2> /dev/null) || ran "cannot resolve $sha"
 
-get() { gh api "$1" 2> /dev/null; } # path; stdout is JSON, status says whether it could be read
+get() { gh api "$1"; } # path; stdout is JSON, status says whether it could be read; gh says why on stderr
 
 pulls=$(get "repos/$repo/commits/$rev/pulls") || ran "cannot list pull requests of $rev"
 head=$(printf '%s' "$pulls" | jq -r '[.[] | select(.merged_at != null)] | first | .head.sha // empty' 2> /dev/null) \
@@ -114,7 +118,7 @@ runs=$(get "repos/$repo/commits/$head/check-runs?check_name=$job_q&filter=all&pe
 candidates=$(printf '%s' "$runs" | jq -r '
     [.check_runs[] | select(.name == $job and .status == "completed")]
     | sort_by(.completed_at) | reverse | .[]
-    | [.id, .conclusion, (.app.slug // ""), (.details_url // "")] | @tsv' --arg job "$job" 2> /dev/null) \
+    | [.id, (.conclusion // "-"), (.app.slug // "-"), (.details_url // "-")] | @tsv' --arg job "$job" 2> /dev/null) \
     || ran "unreadable check runs of $head"
 [ -n "$candidates" ] || ran "no completed run of job $job on $head"
 
@@ -138,6 +142,8 @@ notes=$(get "repos/$repo/check-runs/$id/annotations?per_page=100") || ran "canno
 messages=$(printf '%s' "$notes" | jq -r --arg t "$TITLE" '.[] | select(.title == $t) | .message | gsub("\n"; " ")' 2> /dev/null) \
     || ran "unreadable annotations of run $run_id"
 [ -n "$messages" ] || ran "run $run_id has no $TITLE annotation"
+# A notice any other step of the job echoed would pass for the leg's own: more than one is refused.
+[ "$(printf '%s\n' "$messages" | grep -c .)" -eq 1 ] || ran "run $run_id has more than one $TITLE annotation"
 
 field() { # message key
     local w
