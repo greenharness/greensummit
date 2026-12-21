@@ -584,7 +584,8 @@ impl Json<'_> {
         loop {
             self.ws();
             let (ks, ke, key_escaped) = self.string()?;
-            // An escaped top-level key could spell `version` past the byte comparison below.
+            // An escaped top-level key could spell `version` past the byte comparison
+            // below; any escaped top-level key is refused, without decoding it.
             if depth == 0 && key_escaped {
                 return Err(Malformed);
             }

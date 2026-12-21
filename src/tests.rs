@@ -1248,7 +1248,7 @@ fn a_bump_in_a_workspace_with_member_requirements_and_package_json() {
                 "b/Cargo.toml".into(),
                 format!("[package]\nname = \"b\"\nversion = \"{v}\"\n"),
             ),
-            ("package.json".into(), format!("{{\n  \"name\": \"x\",\n  \"version\": \"{v}\",\n  \"dependencies\": {{ \"version\": \"9\" }}\n}}\n")),
+            ("package.json".into(), format!("{{\n  \"name\": \"x\",\n  \"version\": \"{v}\",\n  \"dependencies\": {{ \"version\": \"9\" }},\n  \"exports\": {{ \"./a\\/b\": \"x\" }}\n}}\n")),
             ("plugin/plugin.json".into(), format!("{{\"version\":\"{v}\"}}")),
         ]
     };
