@@ -1,5 +1,6 @@
 //! Unit tests of the library, across its modules.
 
+use crate::fingerprint::Error as FpError;
 use crate::fingerprint::*;
 use crate::format::*;
 use crate::spec::*;
@@ -863,7 +864,18 @@ fn the_written_keys_are_the_summit_known_answers() {
 fn spec_gives_every_known_answer() {
     use crate::spec::Error as E;
     let text = include_str!("../tests/vectors/spec.txt");
-    for (name, lines) in vectors("spec.txt", text, &["in", "gate", "exempt", "error"]) {
+    for (name, lines) in vectors(
+        "spec.txt",
+        text,
+        &[
+            "in",
+            "gate",
+            "exempt",
+            "version-exempt",
+            "version-files",
+            "error",
+        ],
+    ) {
         let bytes: String = all(&lines, "in").iter().map(|l| format!("{l}\n")).collect();
         let got = parse_spec(bytes.as_bytes());
         match all(&lines, "error").first() {
@@ -876,6 +888,7 @@ fn spec_gives_every_known_answer() {
                     E::NoPaths { line, .. } => ("no-paths", Some(*line)),
                     E::Path { line, .. } => ("path", Some(*line)),
                     E::Directive { line, .. } => ("directive", Some(*line)),
+                    E::TooManyPaths { line, .. } => ("too-many-paths", Some(*line)),
                     other => panic!("{name}: no vector kind for {other:?}"),
                 };
                 let got = match line {
@@ -903,6 +916,16 @@ fn spec_gives_every_known_answer() {
                     !all(&lines, "exempt").is_empty(),
                     "{name}"
                 );
+                let words = |w: &str| -> Vec<String> {
+                    all(&lines, w)
+                        .iter()
+                        .flat_map(|l| l.split(' '))
+                        .filter(|t| !t.is_empty())
+                        .map(String::from)
+                        .collect()
+                };
+                assert_eq!(spec.version_exempt, words("version-exempt"), "{name}");
+                assert_eq!(spec.version_files, words("version-files"), "{name}");
             }
         }
     }
@@ -1151,4 +1174,278 @@ fn bound_platform_reads_only_a_closed_arch_and_os_after_the_last_at() {
     ] {
         assert_eq!(bound_platform(principal), bound, "{principal}");
     }
+}
+
+// The version form (SPEC.md, "Version form")
+
+const CARGO_TOML: &str =
+    "[package]\nname = \"demo\"\nversion = \"VERSION\"\n\n[dependencies]\nserde = \"1.0.0\"\n";
+const CARGO_LOCK: &str = "version = 3\n\n[[package]]\nname = \"demo\"\nversion = \"VERSION\"\n\n[[package]]\nname = \"serde\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n";
+
+fn at(template: &str, version: &str) -> String {
+    template.replace("VERSION", version)
+}
+
+/// The version form of a repository committing `files`, with `spec_text` as
+/// its spec; `name` keeps the scratch directories apart.
+fn form_of(name: &str, files: &[(&str, &str)], spec_text: &str) -> Result<String, FpError> {
+    let mut all: Vec<(&str, &str)> = files.to_vec();
+    all.push((".github/greensummit-inputs", spec_text));
+    let (repo, tree) = committed(name, &all);
+    let spec = parse_spec(spec_text.as_bytes()).unwrap();
+    let got = version_form(&repo, &tree, &spec);
+    let _ = std::fs::remove_dir_all(&repo); // temp dir cleanup; a leftover is harmless
+    got
+}
+
+fn demo(version: &str, changelog: &str) -> Vec<(String, String)> {
+    vec![
+        ("Cargo.toml".into(), at(CARGO_TOML, version)),
+        ("Cargo.lock".into(), at(CARGO_LOCK, version)),
+        ("CHANGELOG.md".into(), changelog.into()),
+        ("src/main.rs".into(), "fn main() {}\n".into()),
+    ]
+}
+
+fn form_of_owned(
+    name: &str,
+    files: &[(String, String)],
+    spec_text: &str,
+) -> Result<String, FpError> {
+    let borrowed: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(a, b)| (a.as_str(), b.as_str()))
+        .collect();
+    form_of(name, &borrowed, spec_text)
+}
+
+const VSPEC: &str = "@version-exempt test\n";
+
+#[test]
+fn a_bump_of_the_version_fields_leaves_the_form_unchanged() {
+    let before = form_of_owned("vf-a", &demo("1.0.0", "# one\n"), VSPEC).unwrap();
+    let after = form_of_owned("vf-b", &demo("1.1.0", "# one\n\n## 1.1.0\n"), VSPEC).unwrap();
+    assert_eq!(before, after);
+    let pre = form_of_owned("vf-c", &demo("2.0.0-rc.1+build.5", "# x\n"), VSPEC).unwrap();
+    assert_eq!(before, pre);
+}
+
+#[test]
+fn a_bump_in_a_workspace_with_member_requirements_and_package_json() {
+    let make = |v: &str| -> Vec<(String, String)> {
+        vec![
+            (
+                "Cargo.toml".into(),
+                format!("[workspace]\nmembers = [\"a\"]\n\n[workspace.package]\nversion = \"{v}\"\n"),
+            ),
+            (
+                "a/Cargo.toml".into(),
+                format!(
+                    "[package]\nname = \"a\"\nversion.workspace = true\n\n[dependencies]\nb = {{ path = \"../b\", version = \"={v}\" }}\nc = \"1.2.3\"\n"
+                ),
+            ),
+            (
+                "b/Cargo.toml".into(),
+                format!("[package]\nname = \"b\"\nversion = \"{v}\"\n"),
+            ),
+            ("package.json".into(), format!("{{\n  \"name\": \"x\",\n  \"version\": \"{v}\",\n  \"dependencies\": {{ \"version\": \"9\" }},\n  \"exports\": {{ \"./a\\/b\": \"x\" }}\n}}\n")),
+            ("plugin/plugin.json".into(), format!("{{\"version\":\"{v}\"}}")),
+        ]
+    };
+    let spec = "@version-exempt test\n@version-files plugin/plugin.json\n";
+    let before = form_of_owned("vw-a", &make("0.4.0"), spec).unwrap();
+    let after = form_of_owned("vw-b", &make("0.5.0"), spec).unwrap();
+    assert_eq!(before, after);
+    // The `=X` requirement alone left behind is a half bump.
+    let mut half = make("0.5.0");
+    half[1].1 = half[1].1.replace("=0.5.0", "=0.4.0");
+    assert_eq!(
+        form_of_owned("vw-c", &half, spec),
+        Err(FpError::VersionsDiffer)
+    );
+    // A declared file that is not there is no form.
+    assert_eq!(
+        form_of_owned("vw-d", &make("0.4.0")[..4], spec),
+        Err(FpError::UnreadableManifest)
+    );
+}
+
+#[test]
+fn a_half_bump_has_no_form() {
+    let mut files = demo("1.1.0", "# one\n");
+    files[1].1 = at(CARGO_LOCK, "1.0.0");
+    assert_eq!(
+        form_of_owned("vh-a", &files, VSPEC),
+        Err(FpError::VersionsDiffer)
+    );
+    let mut files = demo("1.1.0", "# one\n");
+    files[0].1 = at(CARGO_TOML, "1.0.0");
+    assert_eq!(
+        form_of_owned("vh-b", &files, VSPEC),
+        Err(FpError::VersionsDiffer)
+    );
+}
+
+#[test]
+fn an_invalid_version_has_no_form() {
+    for v in [
+        "1.0", "v1.0.0", "01.0.0", "1.0.0-", "1.0.0-01", "1.0.0+", "1.0.0 ", "1.x.0", "",
+    ] {
+        assert_eq!(
+            form_of_owned("vi", &demo(v, "# one\n"), VSPEC),
+            Err(FpError::InvalidVersion),
+            "{v:?}"
+        );
+    }
+}
+
+#[test]
+fn a_malformed_or_ambiguous_manifest_has_no_form() {
+    for (what, toml) in [
+        (
+            "unterminated string",
+            "[package]\nname = \"demo\"\nversion = \"1.0.0\n",
+        ),
+        (
+            "version twice",
+            "[package]\nname = \"demo\"\nversion = \"1.0.0\"\nversion = \"1.0.0\"\n",
+        ),
+        (
+            "trailing junk",
+            "[package]\nname = \"demo\"\nversion = \"1.0.0\" junk\n",
+        ),
+        (
+            "package table twice",
+            "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n[package]\nversion = \"1.0.0\"\n",
+        ),
+        ("open table", "[package\nversion = \"1.0.0\"\n"),
+        ("open array", "[package]\nversion = \"1.0.0\"\nx = [\n"),
+    ] {
+        let files = [("Cargo.toml", toml)];
+        assert_eq!(
+            form_of("vm", &files, VSPEC),
+            Err(FpError::UnreadableManifest),
+            "{what}"
+        );
+    }
+    for (what, json) in [
+        ("not an object", "[\"1.0.0\"]"),
+        (
+            "version twice",
+            "{\"version\":\"1.0.0\",\"version\":\"1.0.0\"}",
+        ),
+        (
+            "version twice, one key escaped",
+            "{\"version\":\"1.0.0\",\"versio\\u006e\":\"2.0.0\"}",
+        ),
+        ("truncated", "{\"version\":\"1.0.0\""),
+        ("trailing junk", "{\"version\":\"1.0.0\"} x"),
+        ("escaped version", "{\"version\":\"1\\u002e0.0\"}"),
+        ("version not a string", "{\"version\":1}"),
+    ] {
+        let files = [("package.json", json)];
+        assert_eq!(
+            form_of("vj", &files, VSPEC),
+            Err(FpError::UnreadableManifest),
+            "{what}"
+        );
+    }
+}
+
+#[test]
+fn a_tree_without_a_version_field_has_no_form() {
+    let files = [("src/main.rs", "fn main() {}\n")];
+    assert_eq!(form_of("vn", &files, VSPEC), Err(FpError::NoVersionField));
+}
+
+#[test]
+fn a_change_outside_the_fields_changes_the_form() {
+    let base = form_of_owned("vc-a", &demo("1.0.0", "# one\n"), VSPEC).unwrap();
+    // A non-version byte of Cargo.toml.
+    let mut files = demo("1.0.0", "# one\n");
+    files[0].1 = files[0].1.replace("serde = \"1.0.0\"", "serde = \"1.0.1\"");
+    assert_ne!(form_of_owned("vc-b", &files, VSPEC).unwrap(), base);
+    // A Cargo.lock stanza with a source: not a workspace member.
+    let mut files = demo("1.0.0", "# one\n");
+    files[1].1 = files[1].1.replace(
+        "name = \"serde\"\nversion = \"1.0.0\"",
+        "name = \"serde\"\nversion = \"1.0.1\"",
+    );
+    assert_ne!(form_of_owned("vc-c", &files, VSPEC).unwrap(), base);
+    // Another file.
+    let mut files = demo("1.0.0", "# one\n");
+    files[3].1 = "fn main() { run() }\n".into();
+    assert_ne!(form_of_owned("vc-d", &files, VSPEC).unwrap(), base);
+    // The CHANGELOG's existence is kept.
+    let mut files = demo("1.0.0", "# one\n");
+    files.remove(2);
+    assert_ne!(form_of_owned("vc-e", &files, VSPEC).unwrap(), base);
+    // A plan's content is zeroed as in `canon`; its existence is not.
+    let mut files = demo("1.0.0", "# one\n");
+    files.push(("docs/plans/p.md".into(), "x".into()));
+    let with_plan = form_of_owned("vc-f", &files, VSPEC).unwrap();
+    files[4].1 = "y".into();
+    assert_eq!(form_of_owned("vc-g", &files, VSPEC).unwrap(), with_plan);
+    assert_ne!(with_plan, base);
+    // The spec is part of the tree.
+    assert_ne!(
+        form_of_owned("vc-h", &demo("1.0.0", "# one\n"), "@version-exempt lint\n").unwrap(),
+        base
+    );
+}
+
+#[test]
+fn an_oversized_manifest_has_no_form() {
+    let big = format!("{}[package]\nversion = \"1.0.0\"\n", "#\n".repeat(600_000));
+    let files = [("Cargo.toml", big.as_str())];
+    assert_eq!(
+        form_of("vo", &files, VSPEC),
+        Err(FpError::UnreadableManifest)
+    );
+}
+
+#[test]
+fn a_payload_carries_canon_version_between_canon_and_the_producer() {
+    let p = payload_with(
+        "t",
+        "g",
+        "p",
+        &[("g".into(), "1".repeat(40))],
+        Some(&"2".repeat(40)),
+        Some(&"3".repeat(40)),
+        "x",
+    );
+    let lines: Vec<&str> = p.lines().collect();
+    assert_eq!(lines[4], format!("input g {}", "1".repeat(40)));
+    assert_eq!(lines[5], format!("canon {}", "2".repeat(40)));
+    assert_eq!(lines[6], format!("canon-version {}", "3".repeat(40)));
+    assert_eq!(lines[7], "greengate x");
+    assert_eq!(version_claim(&p), Some("3".repeat(40).as_str()));
+    assert_eq!(canon_claim(&p), Some("2".repeat(40).as_str()));
+    for bad in [
+        "canon-version",
+        "canon-version x",
+        "canon-version AAAA",
+        "canon-version a b",
+    ] {
+        assert_eq!(
+            version_claim(&format!("greensummit-v2\n{bad}\n")),
+            None,
+            "{bad}"
+        );
+    }
+    assert_eq!(
+        payload("t", "g", "p", &[], None, "x"),
+        payload_with("t", "g", "p", &[], None, None, "x")
+    );
+}
+
+/// A block with no `canon-version` line, as an older signer writes it, covers
+/// no gate by version form; a block of the same tree and gates with one does.
+#[test]
+fn a_block_without_canon_version_claims_nothing() {
+    assert_eq!(
+        version_claim("greensummit-v2\ntree t\ngates g\nplatform p\n"),
+        None
+    );
 }

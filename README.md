@@ -237,6 +237,36 @@ guards that end: a `PreToolUse` hook that refuses the command shape before it
 runs. Independent of this verifier — related by author, and by the shared
 conviction: trust what was verified, never what was reported.
 
+## Reusing a pull request's gates
+
+`reuse/` lets the push to main after a merge skip the gates a leg already
+passed, on the same tree, in the merged pull request. GitHub only.
+
+```yaml
+# the leg, last step (after every gate it names)
+- uses: greenharness/greensummit/reuse@v2
+  with:
+    mode: record
+    gates: |
+      build=cargo build
+      test=cargo test
+# on the push to main
+- id: reuse
+  uses: greenharness/greensummit/reuse@v2
+  with:
+    workflow: .github/workflows/ci.yml
+    job: test
+    token: ${{ github.token }}
+```
+
+`record` prints a `greensummit-leg` notice (tree, platform, each gate's
+command hash) into the job's check run. `reuse` reads it back from the newest
+completed, successful `github-actions` run of that job on the merged pull
+request's head, and outputs `gates` (space-separated), `reused` and `summary`
+(`reused <leg> from run <id>` or `ran: <reason>`). Any read it cannot make or
+match gives `reused=false` and empty `gates`: run the gates. The job needs
+`actions: read` and `checks: read`.
+
 ## What is in here
 
 | | |
@@ -244,6 +274,7 @@ conviction: trust what was verified, never what was reported.
 | [`SPEC.md`](SPEC.md) | the `greensummit-v2` wire format, input fingerprints included |
 | [`action.yml`](action.yml) | the composite action, for GitHub **and** Forgejo: runs `greensummit covered` |
 | [`sign/`](sign/) | the CI producer: `sign/action.yml` runs `greensummit sign` |
+| [`reuse/`](reuse/) | the reuse sub-action: `reuse/action.yml` records a leg's tree and gates, and reads a merged pull request's record back |
 | [`RELEASE`](RELEASE) | the `greensummit` release both actions run, and each archive's sha256 |
 | [`fetch.sh`](fetch.sh) | how the actions get that binary: cache or download, digest check, a proof it runs |
 | [`.github/greensummit-inputs`](.github/greensummit-inputs) | this repository's own input spec: the dogfood, and a template |

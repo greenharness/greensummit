@@ -13,10 +13,10 @@
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
-use crate::fingerprint::{canon, canon_key_in, fingerprint, key_in};
+use crate::fingerprint::{canon, canon_key_in, fingerprint, key_in, version_form, version_key};
 use crate::format::{
-    canon_claim, field, input_fp, platform_matches, split_blocks, Names, LOCAL_PREFIX, MAX_BLOCKS,
-    SUMMIT,
+    canon_claim, field, input_fp, platform_matches, split_blocks, version_claim, Names,
+    LOCAL_PREFIX, MAX_BLOCKS, SUMMIT,
 };
 use crate::git;
 use crate::notes::{sync_mirrors_of, Mirror};
@@ -199,6 +199,8 @@ struct Judge<'a> {
     fp_memo: Vec<(String, Option<String>)>,
     canon_memo: Option<Option<String>>,
     canon_used: bool,
+    version_memo: Option<Option<String>>,
+    version_used: bool,
     warnings: Vec<String>,
     covered: Vec<String>,
     trail: Vec<String>,
@@ -263,6 +265,36 @@ impl Judge<'_> {
         };
         self.canon_memo = Some(c.clone());
         c
+    }
+
+    /// The version form of the checked-out tree, computed once. `None` unless
+    /// the spec is valid and names `@version-exempt` and the canonical route is
+    /// open; or when the tree has no form.
+    fn version_here(&mut self) -> Option<String> {
+        if let Some(v) = &self.version_memo {
+            return v.clone();
+        }
+        let usable = self
+            .spec
+            .as_ref()
+            .is_some_and(|s| !s.version_exempt.is_empty());
+        let v = if usable && self.canon_here().is_some() {
+            let spec = self.spec.as_ref().expect("usable implies a spec");
+            match version_form(&self.root, &self.head_tree, spec) {
+                Ok(form) => Some(form),
+                Err(why) => {
+                    push_reason(
+                        &mut self.trail,
+                        format!("no version form here ({why}); the version route is not used"),
+                    );
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        self.version_memo = Some(v.clone());
+        v
     }
 
     /// Judge every block of the note on `object` in `notes_ref`, which holds
@@ -406,13 +438,30 @@ impl Judge<'_> {
                     (Some(claimed), Some(here)) => claimed == here,
                     _ => false,
                 };
-            let kept = covered_gates(
+            let mut kept = covered_gates(
                 tree_matches,
                 canon_matches,
                 gates,
                 |g| input_fp(payload, g),
                 |g| self.fp_head(g),
             );
+            // The version route: only for a gate the checked tree's own spec
+            // names, and only when the block's form is this tree's form.
+            let mut by_version = false;
+            if !tree_matches && !canon_matches {
+                if let Some(claimed) = version_claim(payload) {
+                    if self.version_here().as_deref() == Some(claimed) {
+                        let exempt = self.spec.as_ref().map(|s| s.version_exempt.clone());
+                        for g in gates.split_whitespace() {
+                            let named = exempt.as_ref().is_some_and(|e| e.iter().any(|x| x == g));
+                            if named && !kept.iter().any(|k| k == g) {
+                                kept.push(g.to_string());
+                                by_version = true;
+                            }
+                        }
+                    }
+                }
+            }
             if kept.is_empty() {
                 push_reason(
                     &mut self.trail,
@@ -427,6 +476,8 @@ impl Judge<'_> {
                 ""
             } else if canon_matches {
                 " (by canonical tree)"
+            } else if by_version {
+                " (by version form)"
             } else {
                 " (by input fingerprint)"
             };
@@ -438,6 +489,7 @@ impl Judge<'_> {
                 union(&mut self.covered, kept.iter().map(String::as_str));
                 union(&mut self.verified_under, std::iter::once(verified_under));
                 self.canon_used |= canon_matches;
+                self.version_used |= by_version;
                 push_reason(
                     &mut self.trail,
                     format!("covered by {signer} on {ran_on}{how}: {kept_str}"),
@@ -454,6 +506,7 @@ impl Judge<'_> {
                 union(&mut self.verified_under, std::iter::once(verified_under));
             }
             self.canon_used |= canon_matches && !accepted.is_empty();
+            self.version_used |= by_version && !accepted.is_empty();
             let want = self.require_platform.unwrap_or("any");
             let mut reason = format!("attested on {ran_on} by {signer}{how}, this leg is {want}");
             if !accepted.is_empty() {
@@ -617,6 +670,8 @@ pub fn evaluate(
         fp_memo: Vec::new(),
         canon_memo: None,
         canon_used: false,
+        version_memo: None,
+        version_used: false,
         warnings: Vec::new(),
         covered: Vec::new(),
         trail,
@@ -687,6 +742,23 @@ pub fn evaluate(
                 }
                 if found && judge.canon_used {
                     push_reason(&mut judge.trail, format!("canonical tree {c}, key {k}"));
+                }
+            }
+        }
+    }
+
+    // And the version-form key, for a block signed on a tree that differs from
+    // this one only in its version: after `Kc`, inside the same budget.
+    if !judge.exhausted {
+        if let Some(v) = judge.version_here() {
+            let at = format!("version {}", &v[..12]);
+            if let Ok(k) = version_key(&judge.root, &v) {
+                let mut found = false;
+                for r in &refs_inputs {
+                    found |= Lookup::Found == judge.judge(names, r, &k, &label(r, &at));
+                }
+                if found && judge.version_used {
+                    push_reason(&mut judge.trail, format!("version form {v}, key {k}"));
                 }
             }
         }

@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- **The reuse sub-action** (`reuse/`, `greenharness/greensummit/reuse`). Mode
+  `record` is a leg's last step and prints a `greensummit-leg` notice with the
+  checked-out tree, the platform and each gate's command hash. Mode `reuse`
+  reads that notice back, through `gh api`, from the newest completed
+  successful `github-actions` check run of the same job and workflow on the
+  merged pull request's head, and outputs `gates`, `reused` and a summary
+  line (`reused <leg> from run <id>` or `ran: <reason>`). Any read it cannot
+  make or match is `reused=false` with empty `gates`. GitHub only.
+- **The version form** (SPEC.md, "Version form"). New spec directives
+  `@version-exempt <gate>...` and `@version-files <path>...`;
+  `fingerprint::version_form`; a signed `canon-version <oid>` payload line
+  (`format::payload_with`, `format::version_claim`) filed under key domain
+  `greensummit-version`; and a verifier route, reported `(by version form)`,
+  that covers a named gate of a block whose tree differs from the checked-out
+  one only in its version strings and its changelog. Additive: a verifier
+  before this release ignores the line and, finding the directive invalid,
+  runs the gate; `verify.sh` never grants the route.
+
 ## 2.0.0
 
 - **BREAKING: git-attest is renamed greensummit** (decisions ADR-0073).

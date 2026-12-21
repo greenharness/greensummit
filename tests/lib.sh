@@ -310,6 +310,30 @@ with_canon() { # canon-oid
     GREENSUMMIT_C=$1 PRODUCER=$F_PRODUCER awk '$1 == ENVIRON["PRODUCER"] && NF == 2 { print "canon " ENVIRON["GREENSUMMIT_C"] } { print }'
 }
 
+# A payload with a `canon-version` line, from stdin to stdout, before the
+# producer line (SPEC.md, "Version form"). The oid is whatever the caller says:
+# a verifier that does not know the line never reads it.
+with_canon_version() { # oid
+    GREENSUMMIT_V=$1 PRODUCER=$F_PRODUCER awk '$1 == ENVIRON["PRODUCER"] && NF == 2 { print "canon-version " ENVIRON["GREENSUMMIT_V"] } { print }'
+}
+
+# A repository whose tree holds a version-bearing manifest and a spec that
+# names `@version-exempt test`, with a block of gate `test` signed on it that
+# carries a `canon-version` line, then a commit that bumps the version, the
+# changelog and nothing else.
+version_bumped_repo() { # dir keyfile
+    local dir=$1 key=$2
+    make_repo "$dir" signer@example.org "$key"
+    printf '[package]\nname = "demo"\nversion = "1.0.0"\n' > "$dir/Cargo.toml"
+    printf '# Changelog\n' > "$dir/CHANGELOG.md"
+    git -C "$dir" add -A; git -C "$dir" commit -q -m manifest
+    printf '@version-exempt test\n' | write_spec "$dir"
+    attach_note "$dir" "$(payload_for "$dir" test "$PLATFORM" | with_canon_version "$(printf '%040d' 7)")" "$key"
+    printf '[package]\nname = "demo"\nversion = "1.1.0"\n' > "$dir/Cargo.toml"
+    printf '# Changelog\n\n## 1.1.0\n' > "$dir/CHANGELOG.md"
+    git -C "$dir" commit -qam bump
+}
+
 # The synthetic note key for a canonical fingerprint.
 canon_key() { # dir canon [domain]
     printf '%s %s\n' "${3:-$F_CANON_DOMAIN}" "$2" | git -C "$1" hash-object --stdin

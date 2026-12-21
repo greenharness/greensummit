@@ -33,9 +33,20 @@ pub struct Spec {
     pub gates: Vec<(String, Vec<PathTok>)>,
     /// `@plan-exempt off`: the repository opts out of the canonical tree.
     pub plan_exempt_off: bool,
+    /// `@version-exempt <gate>...`: the gates a version-only change does not
+    /// invalidate. May name a gate the spec does not declare.
+    pub version_exempt: Vec<String>,
+    /// `@version-files <path>...`: JSON files whose top-level `version` is
+    /// part of the version form. Literal root-relative paths, no `?` marker.
+    pub version_files: Vec<String>,
 }
 
-/// The one directive a spec may hold (1.6.0): the canonical opt-out.
+/// The directive that lists the gates a version-only change leaves valid.
+pub const VERSION_EXEMPT_DIRECTIVE: &str = "@version-exempt";
+/// The directive that lists the JSON files whose `version` the version form blanks.
+pub const VERSION_FILES_DIRECTIVE: &str = "@version-files";
+
+/// The canonical opt-out directive (1.6.0).
 pub const PLAN_EXEMPT_DIRECTIVE: [&str; 2] = ["@plan-exempt", "off"];
 
 /// Is this spec line the opt-out directive? Blanks around and between the
@@ -117,7 +128,7 @@ pub enum Error {
     },
     /// More than [`MAX_SPEC_GATES`] gates.
     TooManyGates,
-    /// A line starting with `@` that is not `@plan-exempt off`.
+    /// A line starting with `@` that is none of the three directives.
     Directive { line: usize, text: String },
 }
 
@@ -170,7 +181,7 @@ impl std::fmt::Display for Error {
             Error::TooManyGates => write!(f, "declares more than {MAX_SPEC_GATES} gates"),
             Error::Directive { line, text } => write!(
                 f,
-                "line {line}: `{text}` is not a directive; the only one is `@plan-exempt off`"
+                "line {line}: `{text}` is not a directive; they are `@plan-exempt off`, `@version-exempt <gate>...` and `@version-files <path>...`"
             ),
         }
     }
@@ -233,6 +244,8 @@ pub fn parse_spec(bytes: &[u8]) -> Result<Spec, Error> {
     let text = std::str::from_utf8(bytes).expect("ASCII is UTF-8");
     let mut gates: Vec<(String, Vec<PathTok>)> = Vec::new();
     let mut plan_exempt_off = false;
+    let mut version_exempt: Option<Vec<String>> = None;
+    let mut version_files: Option<Vec<String>> = None;
     for (n, line) in text.split('\n').enumerate() {
         let line_no = n + 1;
         let mut toks = line.split([' ', '\t']).filter(|t| !t.is_empty());
@@ -245,6 +258,15 @@ pub fn parse_spec(bytes: &[u8]) -> Result<Spec, Error> {
         if gate.starts_with('@') {
             if is_plan_exempt_directive(line.as_bytes()) {
                 plan_exempt_off = true;
+                continue;
+            }
+            if gate == VERSION_EXEMPT_DIRECTIVE || gate == VERSION_FILES_DIRECTIVE {
+                let args: Vec<String> = toks.map(String::from).collect();
+                if gate == VERSION_EXEMPT_DIRECTIVE {
+                    version_exempt = Some(version_exempt_line(line_no, version_exempt, args)?);
+                } else {
+                    version_files = Some(version_files_line(line_no, version_files, args)?);
+                }
                 continue;
             }
             return Err(Error::Directive {
@@ -300,7 +322,96 @@ pub fn parse_spec(bytes: &[u8]) -> Result<Spec, Error> {
     Ok(Spec {
         gates,
         plan_exempt_off,
+        version_exempt: version_exempt.unwrap_or_default(),
+        version_files: version_files.unwrap_or_default(),
     })
+}
+
+/// One `@version-exempt` line: at least one valid gate name, once per spec.
+fn version_exempt_line(
+    line: usize,
+    seen: Option<Vec<String>>,
+    names: Vec<String>,
+) -> Result<Vec<String>, Error> {
+    let directive = || VERSION_EXEMPT_DIRECTIVE.to_string();
+    if seen.is_some() {
+        return Err(Error::Duplicate {
+            line,
+            gate: directive(),
+        });
+    }
+    if names.is_empty() {
+        return Err(Error::NoPaths {
+            line,
+            gate: directive(),
+        });
+    }
+    if let Some(bad) = names.iter().find(|n| !valid_gate(n)) {
+        return Err(Error::GateName {
+            line,
+            gate: bad.clone(),
+        });
+    }
+    let mut out: Vec<String> = Vec::new();
+    for n in names {
+        if !out.contains(&n) {
+            out.push(n);
+        }
+    }
+    if out.len() > MAX_SPEC_GATES {
+        return Err(Error::TooManyGates);
+    }
+    Ok(out)
+}
+
+/// One `@version-files` line: at least one literal path, at most
+/// [`MAX_SPEC_PATHS`], once per spec. A `?` marker is not allowed: the file
+/// must exist for the version form to.
+fn version_files_line(
+    line: usize,
+    seen: Option<Vec<String>>,
+    paths: Vec<String>,
+) -> Result<Vec<String>, Error> {
+    let directive = || VERSION_FILES_DIRECTIVE.to_string();
+    if seen.is_some() {
+        return Err(Error::Duplicate {
+            line,
+            gate: directive(),
+        });
+    }
+    if paths.is_empty() {
+        return Err(Error::NoPaths {
+            line,
+            gate: directive(),
+        });
+    }
+    if paths.len() > MAX_SPEC_PATHS {
+        return Err(Error::TooManyPaths {
+            line,
+            gate: directive(),
+        });
+    }
+    for p in &paths {
+        let problem = if p.starts_with('?') {
+            Some((p.clone(), PathProblem::Glob('?')))
+        } else {
+            path_error(p)
+        };
+        if let Some((path, problem)) = problem {
+            return Err(Error::Path {
+                line,
+                path,
+                problem,
+            });
+        }
+    }
+    let mut out: Vec<String> = Vec::new();
+    for p in paths {
+        if !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    Ok(out)
 }
 
 /// The paths every fingerprint lists besides the gate's own: both spec

@@ -1,0 +1,114 @@
+# Reuse, on the push to main after a merge, the gates a leg already passed on
+# this exact tree in the merged pull request, so the leg can skip them. The
+# pull request's leg ends with `mode: record`; this step reads that record back
+# from the leg's check run. `greenharness/greensummit` (verify) is the other
+# half of the skip; this one only reports which gates were recorded.
+#
+# Put `record` LAST in the leg, after every gate it names, and never under
+# `if: always()`: the default `success()` is what keeps a failed gate from
+# being recorded. `reuse` needs `permissions: actions: read` and `checks: read`
+# (and `pull-requests: read` on a private repository). Any read it cannot make
+# or match is `reused=false` with empty `gates`, and the step still succeeds:
+# the leg runs its gates. GitHub only: a check run has no Forgejo equivalent.
+#
+# `uses: greenharness/greensummit/reuse@v2`.
+name: greensummit-reuse
+description: Record the gates a leg passed on this tree, or reuse a merged pull request's record of them
+branding:
+  icon: rotate-cw
+  color: green
+
+inputs:
+  mode:
+    description: "`reuse` (default) reads the record; `record` writes it, as the leg's last step."
+    required: false
+    default: reuse
+  leg:
+    description: The leg's name, quoted in the summary line. Default, the job name.
+    required: false
+    default: ""
+  workflow:
+    description: The workflow file of the leg, as `.github/workflows/ci.yml`. Required for `reuse`.
+    required: false
+    default: ""
+  job:
+    description: The job name of the leg, as its check run is named. Required for `reuse`.
+    required: false
+    default: ""
+  platform:
+    description: >-
+      Where the leg runs, as <arch>-<os>. Default: this runner. A record made
+      on another platform is not reused.
+    required: false
+    default: ""
+  gates:
+    description: >-
+      One `name=command` per line, the gates of the leg and the command each
+      runs. For `record`, the gates that passed; for `reuse`, the gates wanted,
+      each kept only if its recorded command hash equals this command's.
+      Empty for `reuse` keeps every recorded gate.
+    required: false
+    default: ""
+  token:
+    description: A token that can read checks and pull requests; the workflow's own, not a secret.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  gates:
+    description: The recorded gates, space-separated, the list shape of sign/ and the verify step. Empty unless reused.
+    value: ${{ steps.reuse.outputs.gates }}
+  reused:
+    description: "`true` or `false`."
+    value: ${{ steps.reuse.outputs.reused }}
+  summary:
+    description: "`reused <leg> from run <id>` or `ran: <reason>`."
+    value: ${{ steps.reuse.outputs.summary }}
+
+runs:
+  using: composite
+  steps:
+    - id: reuse
+      shell: bash
+      env:
+        GREENSUMMIT_MODE: ${{ inputs.mode }}
+        GREENSUMMIT_LEG: ${{ inputs.leg }}
+        GREENSUMMIT_WORKFLOW: ${{ inputs.workflow }}
+        GREENSUMMIT_JOB: ${{ inputs.job }}
+        GREENSUMMIT_PLATFORM: ${{ inputs.platform }}
+        GREENSUMMIT_GATES: ${{ inputs.gates }}
+        GH_TOKEN: ${{ inputs.token }}
+        GREENSUMMIT_REPO: ${{ github.repository }}
+      run: |
+        set -u
+        # Positional parameters rather than a bash array (bash 3.2 on macOS
+        # runners, under `set -u`).
+        set --
+        if [ -n "$GREENSUMMIT_LEG" ];      then set -- "$@" --leg      "$GREENSUMMIT_LEG";      fi
+        if [ -n "$GREENSUMMIT_PLATFORM" ]; then set -- "$@" --platform "$GREENSUMMIT_PLATFORM"; fi
+        if [ -n "$GREENSUMMIT_GATES" ];    then set -- "$@" --gates    "$GREENSUMMIT_GATES";    fi
+        case $GREENSUMMIT_MODE in
+          record)
+            bash "$GITHUB_ACTION_PATH/reuse.sh" record "$@"
+            ;;
+          reuse)
+            # GitHub runs this under `-e`: the status is tested, not left to
+            # end the step. A script that could not start still yields a
+            # well-formed, negative answer.
+            if out=$(bash "$GITHUB_ACTION_PATH/reuse.sh" reuse --repo "$GREENSUMMIT_REPO" \
+                  --workflow "$GREENSUMMIT_WORKFLOW" --job "$GREENSUMMIT_JOB" --sha "$GITHUB_SHA" "$@"); then
+              :
+            else
+              rc=$?
+              # A usage error is the caller's to see; any other failure still answers `ran:`.
+              if [ "$rc" -eq 2 ]; then exit 2; fi
+              out=$(printf 'gates=\nreused=false\nsummary=ran: reuse.sh exited %s' "$rc")
+            fi
+            printf '%s\n' "$out" >> "$GITHUB_OUTPUT"
+            echo "::notice title=greensummit-reuse::$(printf '%s\n' "$out" | sed -n 's/^summary=//p')"
+            ;;
+          *)
+            echo "::error title=greensummit-reuse::mode must be record or reuse, not $GREENSUMMIT_MODE"
+            exit 2
+            ;;
+        esac

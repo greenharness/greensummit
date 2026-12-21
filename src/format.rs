@@ -68,6 +68,10 @@ pub const SUMMIT: Names = Names {
 /// `tests/sign.sh`, which reads back what both signers write.
 pub const WRITE: Names = SUMMIT;
 
+/// Domain of the version-form lookup key (SPEC.md, "Version form"). One set of
+/// names exists, so it is a constant rather than a field of [`Names`].
+pub const VERSION_DOMAIN: &str = "greensummit-version";
+
 /// How many blocks of one note are read. Every block costs two `ssh-keygen`
 /// runs, and the notes ref is writable by anyone with push access.
 pub const MAX_BLOCKS: usize = 32;
@@ -252,10 +256,18 @@ pub fn canon_claim(payload: &str) -> Option<&str> {
     })
 }
 
-/// The payload of an attestation, in the exact shape SPEC.md gives: `tree`,
-/// `gates`, `platform`, the `input` lines in spec order, `canon`, then the
-/// producer line, each followed by LF. The same inputs give the same bytes,
-/// so a re-run recognises its own block.
+/// The version form a block claims: a `canon-version <oid>` line of exactly
+/// two blank-separated fields, first occurrence wins. A malformed oid is not a
+/// claim.
+pub fn version_claim(payload: &str) -> Option<&str> {
+    payload.split('\n').find_map(|line| {
+        let f: Vec<&str> = line.split([' ', '\t']).filter(|t| !t.is_empty()).collect();
+        (f.len() == 2 && f[0] == "canon-version" && is_oid(f[1])).then(|| f[1])
+    })
+}
+
+/// The payload of an attestation without a version form: [`payload_with`]
+/// and `None`.
 pub fn payload(
     tree: &str,
     gates: &str,
@@ -264,12 +276,31 @@ pub fn payload(
     canon: Option<&str>,
     producer: &str,
 ) -> String {
+    payload_with(tree, gates, platform, inputs, canon, None, producer)
+}
+
+/// The payload of an attestation, in the exact shape SPEC.md gives: `tree`,
+/// `gates`, `platform`, the `input` lines in spec order, `canon`,
+/// `canon-version`, then the producer line, each followed by LF. The same
+/// inputs give the same bytes, so a re-run recognises its own block.
+pub fn payload_with(
+    tree: &str,
+    gates: &str,
+    platform: &str,
+    inputs: &[(String, String)],
+    canon: Option<&str>,
+    canon_version: Option<&str>,
+    producer: &str,
+) -> String {
     let mut out = format!("{FORMAT}\ntree {tree}\ngates {gates}\nplatform {platform}\n");
     for (gate, fp) in inputs {
         out.push_str(&format!("input {gate} {fp}\n"));
     }
     if let Some(c) = canon {
         out.push_str(&format!("canon {c}\n"));
+    }
+    if let Some(v) = canon_version {
+        out.push_str(&format!("canon-version {v}\n"));
     }
     out.push_str(&format!("{} {producer}\n", WRITE.producer));
     out

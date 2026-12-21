@@ -6,9 +6,11 @@
 
 use std::path::Path;
 
-use crate::fingerprint::{absent_optional, canon, canon_key, fingerprint, key};
-use crate::format::payload;
-use crate::spec::{plan_exempt, AtError, PlanExempt, SPEC_PATHS};
+use crate::fingerprint::{
+    absent_optional, canon, canon_key, fingerprint, key, version_form, version_key,
+};
+use crate::format::payload_with;
+use crate::spec::{plan_exempt, AtError, PlanExempt, Spec, SPEC_PATHS};
 
 /// One attestation, ready to sign.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,7 +22,10 @@ pub struct Attestation {
     pub inputs: Vec<(String, String)>,
     /// The canonical tree, when the repository has not opted out.
     pub canon: Option<String>,
-    /// The keys in the inputs ref: one per input, then the canonical one.
+    /// The version form, when the canonical route is open and one exists.
+    pub canon_version: Option<String>,
+    /// The keys in the inputs ref: one per input, then the canonical one, then
+    /// the version one.
     pub input_keys: Vec<String>,
 }
 
@@ -48,6 +53,7 @@ pub fn attestation(
     // A spec that is there and unusable degrades the block to its object key
     // (SPEC.md, "Producing"): no input lines, and no canonical tree either.
     let mut unusable = true;
+    let mut spec_here = Spec::default();
     match crate::spec::at(root, tree) {
         Ok(None) => unusable = false,
         Ok(Some((_, spec))) => {
@@ -66,6 +72,7 @@ pub fn attestation(
                     )),
                 }
             }
+            spec_here = spec;
         }
         Err(AtError::Ambiguous) => log.push(format!(
             "both {} and {} exist; no input fingerprints",
@@ -110,6 +117,17 @@ pub fn attestation(
             c
         }
     };
+    // The version form rides the canonical route: it is offered only where
+    // `canon` is, and a repository without version fields simply has none.
+    let version_oid = if canon_oid.is_some() {
+        let form = version_form(root, tree, &spec_here);
+        if let Err(why) = &form {
+            log.push(format!("no version form: {why}"));
+        }
+        form.ok()
+    } else {
+        None
+    };
     let mut input_keys: Vec<String> = inputs
         .iter()
         .filter_map(|(g, fp)| key(root, g, fp).ok())
@@ -119,17 +137,24 @@ pub fn attestation(
             input_keys.push(k);
         }
     }
+    if let Some(v) = &version_oid {
+        if let Ok(k) = version_key(root, v) {
+            input_keys.push(k);
+        }
+    }
     Attestation {
-        payload: payload(
+        payload: payload_with(
             tree,
             gates,
             platform,
             &inputs,
             canon_oid.as_deref(),
+            version_oid.as_deref(),
             producer,
         ),
         inputs,
         canon: canon_oid,
+        canon_version: version_oid,
         input_keys,
     }
 }

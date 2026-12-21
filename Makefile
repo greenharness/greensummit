@@ -11,7 +11,7 @@ lint: ## rustfmt + clippy + shellcheck
 	@./scripts/help-lists-every-flag.sh
 	@./scripts/platform-tables-match.sh
 	@if command -v shellcheck > /dev/null; then \
-	    shellcheck verify.sh sign/sign.sh fetch.sh tests/*.sh tests/fault/git tests/fake/* scripts/*.sh; \
+	    shellcheck verify.sh sign/sign.sh fetch.sh reuse/reuse.sh tests/*.sh tests/fault/git tests/fake/* scripts/*.sh; \
 	  else \
 	    echo "  (shellcheck not installed — skipped)"; \
 	  fi
@@ -99,10 +99,13 @@ sign-test: ## the producer's fixtures (sign/sign.sh and greensummit sign against
 	@echo "--- greensummit sign, read by greensummit ---"
 	@GREENSUMMIT_BIN="$(CURDIR)/target/release/greensummit" GREENSUMMIT_SIGN="$(CURDIR)/target/release/greensummit sign" GREENSUMMIT_IMPL="$(CURDIR)/target/release/greensummit covered" ./tests/sign.sh
 
+reuse-test: ## reuse/reuse.sh against a fake gh
+	@./tests/reuse.sh
+
 fetch-test: ## fetch.sh against a release served from file://, RELEASE's shape, the deprecation lines
 	@./tests/fetch.sh
 
-check: lint test conformance compat sign-test fetch-test ## everything CI runs
+check: lint test conformance compat sign-test fetch-test reuse-test ## everything CI runs
 
 fmt: ## format
 	cargo fmt --all
@@ -113,4 +116,4 @@ msrv: ## prove the rust-version floor in Cargo.toml is real
 	  rustup toolchain install "$$v" --profile minimal 2> /dev/null || true; \
 	  cargo "+$$v" check --locked
 
-.PHONY: help lint test conformance compat sign-test fetch-test check fmt msrv
+.PHONY: help lint test conformance compat sign-test fetch-test reuse-test check fmt msrv
