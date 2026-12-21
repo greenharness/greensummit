@@ -60,7 +60,7 @@ greensummit: the version form; `@version-exempt` and `@version-files`; a signed
 - **Where a leg records its tree and gates** (the panel's open question):
   a workflow command notice, `::notice title=greensummit-leg::tree=<T>
   gates=<name>:<cmd-sha256>[,…]`, printed by the `reuse` sub-action's `record`
-  mode as the leg's last step. A notice annotation belongs to the job's check
+  mode (gates given as `name=command`, hashed) as the leg's last step. A notice annotation belongs to the job's check
   run, created by the forge's own CI app (`github-actions`), and is read back
   with `GET /check-runs/{id}/annotations`; a pull request's code cannot
   create a check run under that app, and an annotation rides the run it is
@@ -69,7 +69,7 @@ greensummit: the version form; `@version-exempt` and `@version-files`; a signed
   an artifact (not tied to a check run, a second API), a commit status (not
   bound to a workflow run), a note (a pull request holds no key).
 - **`reuse/action.yml`**: inputs `leg`, `workflow`, `job`, `platform`,
-  `gates`, `token`; it calls `greensummit reuse`, which lists the merged
+  `gates`, `token`; it runs `reuse/reuse.sh` (bash with `gh` and `jq`, not a Rust command, so the action needs no binary fetch), which lists the merged
   pull request's head's check runs for the same workflow path, job name and
   platform, takes the newest completed, requires conclusion `success`, app
   `github-actions` and a `greensummit-leg` annotation whose tree equals the
@@ -77,8 +77,11 @@ greensummit: the version form; `@version-exempt` and `@version-files`; a signed
   step: the gates that leg recorded) plus `reused` and a summary line
   `reused <leg> from run <id>` or `ran: <reason>`. Any read it cannot make
   or match is `ran:`, empty `gates`. GitHub only.
-- **Release**: version 2.1.0, tag `v2.1.0` (a new tag; the floating `v2` is
+- **Release**: version 2.1.0 (separate release PR), tag `v2.1.0` (a new tag; the floating `v2` is
   not moved by this plan). Cut through the repository's own release flow.
+
+- **Version bump**: not in this PR; the release is its own `chore/release-2.1.0`
+  PR (the repository's prepare-release flow, ADR-0037).
 
 ## Non-goals
 
