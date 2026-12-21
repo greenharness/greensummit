@@ -74,6 +74,11 @@ gate_pairs() { # gates-text
             *=*) name=${line%%=*}; cmd=${line#*=} ;;
             *) echo "reuse.sh: gate '$line' is not NAME=COMMAND" >&2; return 2 ;;
         esac
+        # the spec's gate-name charset, so a notice written here is one `reuse` reads
+        case $name in
+            [!A-Za-z0-9]* | *[!A-Za-z0-9._-]* | '') echo "reuse.sh: gate name '$name' is not [A-Za-z0-9][A-Za-z0-9._-]*" >&2; return 2 ;;
+        esac
+        [ "${#name}" -le 64 ] || { echo "reuse.sh: gate name '$name' is longer than 64 characters" >&2; return 2; }
         out="${out:+$out,}$name:$(sha256_of "$cmd")"
     done <<< "$1"
     printf '%s' "$out"

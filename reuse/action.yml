@@ -99,7 +99,10 @@ runs:
                   --workflow "$GREENSUMMIT_WORKFLOW" --job "$GREENSUMMIT_JOB" --sha "$GITHUB_SHA" "$@"); then
               :
             else
-              out=$(printf 'gates=\nreused=false\nsummary=ran: reuse.sh exited %s' "$?")
+              rc=$?
+              # A usage error is the caller's to see; any other failure still answers `ran:`.
+              if [ "$rc" -eq 2 ]; then exit 2; fi
+              out=$(printf 'gates=\nreused=false\nsummary=ran: reuse.sh exited %s' "$rc")
             fi
             printf '%s\n' "$out" >> "$GITHUB_OUTPUT"
             echo "::notice title=greensummit-reuse::$(printf '%s\n' "$out" | sed -n 's/^summary=//p')"

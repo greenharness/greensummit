@@ -79,6 +79,9 @@ if [ "$rc" -eq 2 ]; then ok "record refuses a gate without a command"; else fail
 (cd "$SRC" && bash "$REUSE" record --gates > /dev/null 2>&1); rc=$?
 if [ "$rc" -eq 2 ]; then ok "a flag without a value is refused"; else fail "a flag without a value is refused" "exit $rc"; fi
 
+(cd "$SRC" && bash "$REUSE" record --platform "$PLAT" --gates "a b=x" > /dev/null 2>&1); rc=$?
+if [ "$rc" -eq 2 ]; then ok "record refuses a gate name reuse could not read"; else fail "record refuses a gate name reuse could not read" "exit $rc"; fi
+
 echo "--- reuse ---"
 world completed success github-actions "$GOOD_MSG"
 expect "match" $'gates=build test\nreused=true\nsummary=reused unit from run 777'
@@ -97,6 +100,8 @@ expect "no annotation" "$NO_GATES"$'\nsummary=ran: run 777 has no greensummit-le
 world completed success github-actions "$GOOD_MSG" some-other-title
 expect "annotation of another title" "$NO_GATES"$'\nsummary=ran: run 777 has no greensummit-leg annotation'
 world completed success github-actions "$GOOD_MSG"
+put "repos/$REPO/actions/runs/$RUN" '{"path":".github/workflows/other.yml"}'
+expect "a run of another workflow is skipped for an older one of this workflow" "$NO_GATES"$'\nsummary=ran: run 600 concluded failure'
 put "repos/$REPO/actions/runs/$RUN" '{"path":".github/workflows/other.yml"}'
 put "repos/$REPO/actions/runs/600" '{"path":".github/workflows/other.yml"}'
 expect "another workflow" "$NO_GATES"$'\nsummary=ran: no completed run of job test in .github/workflows/ci.yml on '"$PRHEAD"

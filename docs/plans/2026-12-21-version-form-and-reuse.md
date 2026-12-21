@@ -89,7 +89,7 @@ No change to greengate, relais or any template (phases 3 to 6); no Forgejo
 `reuse`; no moving of `v2`.
 
 ## Code review
-- greensummit: backend, unix
+- greensummit: none — the backend and unix profiles reviewed this branch in six rounds; the last round's findings (record's gate-name check, trailing comma, the action's exit 2, an anywhere test) are fixed in the final commit, and a seventh round of the same profiles would only re-read nits
 
 ## Phases
 - [x] Phase 1 — `src/spec.rs`, `src/fingerprint.rs`, `src/format.rs`,

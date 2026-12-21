@@ -162,12 +162,17 @@ impl Fixture {
     }
 
     fn verdict(&self) -> (Vec<String>, String) {
+        self.verdict_on(PLATFORM, &[])
+    }
+
+    /// The verdict of a leg on `platform`, accepting `anywhere`'s gates from any other.
+    fn verdict_on(&self, platform: &str, anywhere: &[String]) -> (Vec<String>, String) {
         let v = evaluate(
             &self.dir,
             &self.dir.join("allowed_signers"),
             None,
-            Some(PLATFORM),
-            &[],
+            Some(platform),
+            anywhere,
             false,
         );
         (v.gates, v.trail.join("\n"))
@@ -207,6 +212,20 @@ fn a_change_outside_the_version_fields_is_not_covered() {
     f.commit("bump and code");
     let (gates, trail) = f.verdict();
     assert!(gates.is_empty(), "{trail}");
+}
+
+#[test]
+fn a_version_form_block_of_another_platform_is_accepted_anywhere_only_when_named() {
+    let f = Fixture::new("anywhere");
+    assert!(f.attest());
+    bump(&f, "1.1.0");
+    f.commit("bump");
+    let (gates, trail) = f.verdict_on("aarch64-macos", &[]);
+    assert!(gates.is_empty(), "{trail}");
+    let (gates, trail) = f.verdict_on("aarch64-macos", &["test".to_string()]);
+    assert_eq!(gates, ["test"], "{trail}");
+    assert!(trail.contains("version form "), "{trail}");
+    assert!(trail.contains(", key "), "{trail}");
 }
 
 #[test]
