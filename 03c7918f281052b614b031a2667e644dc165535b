@@ -1,0 +1,15 @@
+greensummit-v2
+tree 2b29e5415a33b3798d5cb5569147764d9de58a1d
+gates ci-fmt ci-clippy
+platform x86_64-linux
+input ci-fmt 38eda0fff712f227bf0ae8fffd87aafe9a62ddc9
+input ci-clippy c7f99773046c66d5568e0f905896c3924d3646bf
+canon 2b2e1676e623ea9c57cc08a78e048606830e75cb
+greengate attest-sign
+
+-----BEGIN SSH SIGNATURE-----
+U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgXgkkM9Ogr4XOuBmQ3r30uyjiP8
+aHsHBNrVvskb9KzzgAAAALZ3JlZW5zdW1taXQAAAAAAAAABnNoYTUxMgAAAFMAAAALc3No
+LWVkMjU1MTkAAABASaFrSpmSIaXjcEjMD61S/Ysbz2Ufb6YuZstox/7f8rIqrO4zt3CRUI
+AZ8EEl3yy6yiThU756viZykiZzbCVaCA==
+-----END SSH SIGNATURE-----
