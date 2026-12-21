@@ -93,20 +93,29 @@ No change to greengate, relais or any template (phases 3 to 6); no Forgejo
   wire line and a shell action
 
 ## Phases
-- [ ] Phase 1 — `src/spec.rs`, `src/fingerprint.rs`, `src/format.rs`,
+- [x] Phase 1 — `src/spec.rs`, `src/fingerprint.rs`, `src/format.rs`,
   `src/produce.rs`, `src/verify.rs`, `src/reuse.rs`, `src/main.rs`,
   `src/cli_sign.rs`, `tests/vectors/*`, `tests/*.sh`, `SPEC.md`: form,
   directives, line, route, `reuse` command
-- [ ] Phase 2 — `reuse/action.yml`, `README.md`, `CHANGELOG.md`, `Cargo.toml`,
+- [x] Phase 2 — `reuse/action.yml`, `README.md`, `CHANGELOG.md`, `Cargo.toml`,
   `Cargo.lock`: the sub-action and 2.1.0
 - [ ] Phase 3 — release: PR merged, `RELEASE`, tag `v2.1.0` pushed
 
+## Implementation review
+- implementation-review (opus): approve-with-changes, 9 findings. Fixed: plan
+  names the binaries really tested (1.x frozen ones, not 2.0.0); the two
+  weak version tests rewritten (a spec naming another gate from the start; a
+  verifier tree that opted out); job name URL-encoded and globbing off in
+  `reuse.sh`; an empty `gates=` has its own reason; a `[package]` table opened
+  twice has no form; phases ticked.
+
 ## Verification
+(Observed 2026-12-21: relais verification of phase 1, `make check` exit 0 in 1078 s; after the review fixes `cargo test`, `make lint` and `make reuse-test` exit 0 on the branch. `make conformance` and `make compat` ran in that `make check`; the old-verifier legs are `make compat` (frozen 1.x verifiers) and `tests/version.rs` (new verifier, block with no `canon-version`).)
 - `make check` exits 0
 - negative fixtures: an invalid version, a malformed manifest, a change
   outside the fields, two version strings, a non-version byte changed: no
   form or a different form
-- an old verifier (`tests/compat/verify-1.5.1.sh` and the 2.0.0 binary built
-  from tag `v2.0.0`) against a new signer: the new line is ignored, a spec
+- an old verifier (`tests/compat/verify-1.5.1.sh` and the frozen 1.x binaries
+  of `make compat`, plus `verify.sh`) against a new signer: the new line is ignored, a spec
   with `@version-exempt` runs the gate; a new verifier against an old signer
   (no `canon-version`): the version route does not cover, the gate runs

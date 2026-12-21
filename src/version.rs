@@ -288,6 +288,7 @@ fn dependency_table(name: &str) -> bool {
 }
 
 /// Where a header leaves the scanner.
+#[derive(PartialEq)]
 enum Table {
     Other,
     /// `[package]` or `[workspace.package]`.
@@ -356,10 +357,16 @@ pub(crate) fn blank_cargo_toml(text: &str, members: &[String]) -> Result<Blanked
     let mut table = Table::Other;
     let mut package_versions = 0;
     let mut member_versions = 0;
+    let mut package_tables = std::collections::HashSet::new();
     for item in items(text)? {
         match item {
             Item::Header { name, array } => {
                 table = table_of(&name, array, members);
+                // A table opened twice is no valid TOML, and would reset the
+                // count below: refuse it rather than blank one of two versions.
+                if table == Table::Package && !package_tables.insert(name.clone()) {
+                    return Err(Malformed);
+                }
                 package_versions = 0;
                 member_versions = 0;
             }

@@ -1316,6 +1316,10 @@ fn a_malformed_or_ambiguous_manifest_has_no_form() {
             "trailing junk",
             "[package]\nname = \"demo\"\nversion = \"1.0.0\" junk\n",
         ),
+        (
+            "package table twice",
+            "[package]\nname = \"demo\"\nversion = \"1.0.0\"\n[package]\nversion = \"1.0.0\"\n",
+        ),
         ("open table", "[package\nversion = \"1.0.0\"\n"),
         ("open array", "[package]\nversion = \"1.0.0\"\nx = [\n"),
     ] {

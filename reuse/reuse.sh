@@ -106,7 +106,8 @@ head=$(printf '%s' "$pulls" | jq -r '[.[] | select(.merged_at != null)] | first 
     || ran "unreadable pull request list"
 [ -n "$head" ] || ran "no merged pull request for $rev"
 
-runs=$(get "repos/$repo/commits/$head/check-runs?check_name=$job&filter=all&per_page=100") \
+job_q=$(jq -rn --arg j "$job" '$j|@uri' 2> /dev/null) || ran "cannot encode the job name"
+runs=$(get "repos/$repo/commits/$head/check-runs?check_name=$job_q&filter=all&per_page=100") \
     || ran "cannot list check runs of $head"
 # Newest first, completed ones only: a run still going has no answer yet.
 candidates=$(printf '%s' "$runs" | jq -r '
@@ -139,13 +140,16 @@ messages=$(printf '%s' "$notes" | jq -r --arg t "$TITLE" '.[] | select(.title ==
 
 field() { # message key
     local w
-    for w in $1; do case $w in "$2="*) printf '%s' "${w#*=}"; return 0 ;; esac; done
+    set -f
+    for w in $1; do case $w in "$2="*) printf '%s' "${w#*=}"; set +f; return 0 ;; esac; done
+    set +f
     return 1
 }
 
 recorded=''
 malformed=''
 other=''
+empty=''
 while IFS= read -r message; do
     n_tree=$(field "$message" tree) || { malformed=1; continue; }
     n_platform=$(field "$message" platform) || { malformed=1; continue; }
@@ -162,6 +166,7 @@ while IFS= read -r message; do
     done
     IFS=$old_ifs
     [ -n "$ok_gates" ] || { malformed=1; continue; }
+    [ -n "$n_gates" ] || { empty=1; continue; }
     if [ "$n_tree" != "$tree" ]; then other="tree"; continue; fi
     if [ "$n_platform" != "$platform" ]; then other="platform"; continue; fi
     recorded=$n_gates
@@ -170,6 +175,7 @@ done <<< "$messages"
 
 if [ -z "$recorded" ]; then
     [ -z "$malformed" ] || ran "run $run_id has a malformed $TITLE annotation"
+    [ -z "$empty" ] || ran "run $run_id recorded no gate"
     [ "$other" = platform ] && ran "run $run_id recorded another platform than $platform"
     ran "run $run_id recorded another tree than $tree"
 fi

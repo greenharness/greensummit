@@ -215,10 +215,26 @@ fn a_block_from_an_older_signer_covers_nothing_by_version() {
 #[test]
 fn a_gate_the_spec_does_not_exempt_is_not_covered() {
     let f = Fixture::new("notnamed");
+    // The spec names `lint` from the start: the signed gate is `test`.
+    f.write(".github/greensummit-inputs", "@version-exempt lint\n");
+    f.commit("exempt another gate");
     assert!(f.attest(false));
     bump(&f, "1.1.0");
-    f.write(".github/greensummit-inputs", "@version-exempt lint\n");
-    f.commit("bump, other gate");
+    f.commit("bump");
+    let (gates, trail) = f.verdict();
+    assert!(gates.is_empty(), "{trail}");
+}
+
+#[test]
+fn a_verifier_tree_that_opted_out_ignores_a_signed_canon_version() {
+    let f = Fixture::new("verifieroptout");
+    assert!(f.attest(false), "the signer's route is open");
+    bump(&f, "1.1.0");
+    f.write(
+        ".github/greensummit-inputs",
+        "@version-exempt test\n@plan-exempt off\n",
+    );
+    f.commit("bump and opt out");
     let (gates, trail) = f.verdict();
     assert!(gates.is_empty(), "{trail}");
 }
