@@ -109,7 +109,7 @@ No change to greengate, relais or any template (phases 3 to 6); no Forgejo
   twice has no form; phases ticked.
 
 ## Verification
-(Observed 2026-12-21; final `make check` on the pushed head recorded below: relais verification of phase 1, `make check` exit 0 in 1078 s; after the review fixes `cargo test`, `make lint` and `make reuse-test` exit 0 on the branch. `make conformance` and `make compat` ran in that `make check`; the old-verifier legs are `make compat` (frozen 1.x verifiers) and `tests/version.rs` (new verifier, block with no `canon-version`).)
+(Observed 2026-12-21: `cargo test --test version` on b04a727: the control covers `test` (by version form), the opt-out covers nothing; the push gates (`greengate land`) run the full suite on the pushed head. Earlier: relais verification of phase 1, `make check` exit 0 in 1078 s; after the review fixes `cargo test`, `make lint` and `make reuse-test` exit 0 on the branch. `make conformance` and `make compat` ran in that `make check`; the old-verifier legs are `make compat` (frozen 1.x verifiers) and `tests/version.rs` (new verifier, block with no `canon-version`).)
 - `make check` exits 0
 - negative fixtures: an invalid version, a malformed manifest, a change
   outside the fields, two version strings, a non-version byte changed: no
