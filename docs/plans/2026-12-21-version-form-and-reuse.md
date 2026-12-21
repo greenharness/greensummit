@@ -89,8 +89,7 @@ No change to greengate, relais or any template (phases 3 to 6); no Forgejo
 `reuse`; no moving of `v2`.
 
 ## Code review
-- greensummit: backend, lang:rust, unix — a parser, a hashing form, a signed
-  wire line and a shell action
+- greensummit: backend, unix
 
 ## Phases
 - [x] Phase 1 — `src/spec.rs`, `src/fingerprint.rs`, `src/format.rs`,
