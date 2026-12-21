@@ -1,0 +1,109 @@
+---
+status: active
+branch: prog/follow-ups/f340-greensummit-version-form-and-reuse
+repos: [greensummit]
+ticket: decisions:follow-ups/f340-greensummit-version-form-and-reuse
+adrs: [ADR-0110, ADR-0087, ADR-0073, ADR-0080]
+canonical: decisions:docs/plans/2026-12-13-ci-reuses-pr-and-version-proof.md
+phases: [2]
+---
+<!-- panel: adds=contract -->
+# greensummit ships the version form and the reuse sub-action
+
+Phase 2 of the canonical plan. `adds=contract`: another repository (greengate,
+relais, the fleet) consumes the new spec directives, the signed line and the
+action.
+
+## Goal
+
+ADR-0110 (`ci.attested-skip` version route, `ci.pr-proof-reuse`) needs, in
+greensummit: the version form; `@version-exempt` and `@version-files`; a signed
+`canon-version <fp>` payload line with its verifier route; a per-leg record; a
+`reuse/` sub-action beside `sign/` emitting the same `gates` list; a new tag.
+
+## Decisions (decided-by: agent, ADR-0080)
+
+- **Version form** (`fingerprint::version_form`): the canonical text
+  (`canon_text`, plans zeroed) with, per file, the blob oid replaced by the
+  oid of the blanked content, and the root `CHANGELOG.md` oid zeroed
+  (existence kept). Files read: workspace root and member `Cargo.toml`
+  (`[workspace.package]`/`[package]` `version`, `=X` requirements on workspace
+  members), source-less `Cargo.lock` `[[package]]` stanzas, root
+  `package.json` `version`, each `@version-files` JSON's top-level `version`.
+  The version string is blanked to `@@VERSION@@`. It exists only when every
+  blanked field holds one and the same string, valid semver (SemVer 2.0, no
+  leading `v`), found unambiguously (a field twice, a malformed manifest, an
+  unreadable blob, a file over 1 MiB: no form). Zero blanked fields: no form.
+  The form is the git hash of the resulting text.
+- **Directives**: `@version-exempt <gate>…` and `@version-files <path>…`
+  (paths obey the spec's path rules, at most 64). Both are only read when the
+  whole spec is valid; both leave the canonical route open (a spec holding
+  only directives declares no gate); `@plan-exempt off` closes the version
+  route. A spec that names a `@version-exempt` gate absent from the declared
+  gates is still valid (the gate may be fingerprint-less).
+- **Signed line**: `canon-version <oid>`, after `canon`, before the producer
+  line, written only when the canonical route is open and a form exists.
+  Two blank-separated fields, first occurrence wins. A verifier that does
+  not know it ignores the line (fields are read by prefix); a verifier that
+  does not know `@version-exempt` finds the spec invalid and runs the gate
+  (ADR-0110, Consequences). Both directions are tests.
+- **Verifier route**: a gate of a verified block is covered when the block's
+  `canon-version` equals `version_form` of the checked-out tree, the gate is
+  in the checked tree's valid `@version-exempt`, and the canonical route is
+  open. Reported `(by version form)`. Looked up under a key
+  `greensummit-version <fp>` in the inputs ref, after `Kc`, inside the same
+  64-verification budget.
+- **`verify.sh` is the fallback, not a second implementation of the route**:
+  it never grants the version route (it reads `@version-exempt` as an invalid
+  directive, so it runs the gate) and ignores the new line. The conformance
+  fixtures of the route run against the binary only.
+- **Where a leg records its tree and gates** (the panel's open question):
+  a workflow command notice, `::notice title=greensummit-leg::tree=<T>
+  gates=<name>:<cmd-sha256>[,…]`, printed by the `reuse` sub-action's `record`
+  mode as the leg's last step. A notice annotation belongs to the job's check
+  run, created by the forge's own CI app (`github-actions`), and is read back
+  with `GET /check-runs/{id}/annotations`; a pull request's code cannot
+  create a check run under that app, and an annotation rides the run it is
+  printed in, so the tree is the one that run checked out (for a
+  `pull_request` run, `git rev-parse HEAD^{tree}` of the merge ref). Rejected:
+  an artifact (not tied to a check run, a second API), a commit status (not
+  bound to a workflow run), a note (a pull request holds no key).
+- **`reuse/action.yml`**: inputs `leg`, `workflow`, `job`, `platform`,
+  `gates`, `token`; it calls `greensummit reuse`, which lists the merged
+  pull request's head's check runs for the same workflow path, job name and
+  platform, takes the newest completed, requires conclusion `success`, app
+  `github-actions` and a `greensummit-leg` annotation whose tree equals the
+  checked-out tree, and outputs `gates` (the same list shape as the verify
+  step: the gates that leg recorded) plus `reused` and a summary line
+  `reused <leg> from run <id>` or `ran: <reason>`. Any read it cannot make
+  or match is `ran:`, empty `gates`. GitHub only.
+- **Release**: version 2.1.0, tag `v2.1.0` (a new tag; the floating `v2` is
+  not moved by this plan). Cut through the repository's own release flow.
+
+## Non-goals
+
+No change to greengate, relais or any template (phases 3 to 6); no Forgejo
+`reuse`; no moving of `v2`.
+
+## Code review
+- greensummit: backend, lang:rust, unix — a parser, a hashing form, a signed
+  wire line and a shell action
+
+## Phases
+- [ ] Phase 1 — `src/spec.rs`, `src/fingerprint.rs`, `src/format.rs`,
+  `src/produce.rs`, `src/verify.rs`, `src/reuse.rs`, `src/main.rs`,
+  `src/cli_sign.rs`, `tests/vectors/*`, `tests/*.sh`, `SPEC.md`: form,
+  directives, line, route, `reuse` command
+- [ ] Phase 2 — `reuse/action.yml`, `README.md`, `CHANGELOG.md`, `Cargo.toml`,
+  `Cargo.lock`: the sub-action and 2.1.0
+- [ ] Phase 3 — release: PR merged, `RELEASE`, tag `v2.1.0` pushed
+
+## Verification
+- `make check` exits 0
+- negative fixtures: an invalid version, a malformed manifest, a change
+  outside the fields, two version strings, a non-version byte changed: no
+  form or a different form
+- an old verifier (`tests/compat/verify-1.5.1.sh` and the 2.0.0 binary built
+  from tag `v2.0.0`) against a new signer: the new line is ignored, a spec
+  with `@version-exempt` runs the gate; a new verifier against an old signer
+  (no `canon-version`): the version route does not cover, the gate runs
