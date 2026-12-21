@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# A gh that answers `gh api <path>` from files, for tests/reuse.sh. The answer
+# for a path is $GREENSUMMIT_FAKE_GH/<path without its query, "/" as "_">;
+# a path with no file, or GREENSUMMIT_FAKE_GH_FAIL set, is a failed read.
+set -u
+[ "${1:-}" = api ] || { echo "fake gh: unsupported command ${1:-}" >&2; exit 1; }
+[ -z "${GREENSUMMIT_FAKE_GH_FAIL:-}" ] || { echo "fake gh: HTTP 500" >&2; exit 1; }
+path=${2:?}
+path=${path%%\?*}
+file=${GREENSUMMIT_FAKE_GH:?}/${path//\//_}
+[ -f "$file" ] || { echo "fake gh: HTTP 404 $path" >&2; exit 1; }
+cat "$file"
