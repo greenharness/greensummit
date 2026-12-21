@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.1.0
+
 - **The reuse sub-action** (`reuse/`, `greenharness/greensummit/reuse`). Mode
   `record` is a leg's last step and prints a `greensummit-leg` notice with the
   checked-out tree, the platform and each gate's command hash. Mode `reuse`
