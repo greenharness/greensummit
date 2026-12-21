@@ -74,6 +74,9 @@ if [ "$got" = "::notice title=greensummit-leg::$GOOD_MSG" ]; then ok "record pri
 (cd "$SRC" && bash "$REUSE" record --platform "$PLAT" --gates "nonsense" > /dev/null 2>&1); rc=$?
 if [ "$rc" -eq 2 ]; then ok "record refuses a gate without a command"; else fail "record refuses a gate without a command" "exit $rc"; fi
 
+(cd "$SRC" && bash "$REUSE" record --gates > /dev/null 2>&1); rc=$?
+if [ "$rc" -eq 2 ]; then ok "a flag without a value is refused"; else fail "a flag without a value is refused" "exit $rc"; fi
+
 echo "--- reuse ---"
 world completed success github-actions "$GOOD_MSG"
 expect "match" $'gates=build test\nreused=true\nsummary=reused unit from run 777'
@@ -103,6 +106,8 @@ rm "$FAKE/repos_${REPO/\//_}_check-runs_5_annotations"
 expect "annotations unreadable" "$NO_GATES"$'\nsummary=ran: cannot read annotations of run 777'
 
 world completed success github-actions "$GOOD_MSG"
+put "repos/$REPO/check-runs/5/annotations" "[{\"title\":\"greensummit-leg\",\"message\":\"$GOOD_MSG\"},{\"title\":\"greensummit-leg\",\"message\":\"\"}]"
+expect "a real notice and an empty one" "$NO_GATES"$'\nsummary=ran: run 777 has more than one greensummit-leg annotation'
 put "repos/$REPO/check-runs/5/annotations" "[{\"title\":\"greensummit-leg\",\"message\":\"$GOOD_MSG\"},{\"title\":\"greensummit-leg\",\"message\":\"$GOOD_MSG\"}]"
 expect "two notices, one echoed by another step" "$NO_GATES"$'\nsummary=ran: run 777 has more than one greensummit-leg annotation'
 world completed success github-actions "tree=$TREE platform=$PLAT gates="

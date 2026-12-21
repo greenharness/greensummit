@@ -139,11 +139,13 @@ IFS=$'\t' read -r id conclusion app run_id <<< "$chosen"
 [ "$app" = "$APP" ] || ran "run $run_id belongs to app '$app', not $APP"
 
 notes=$(get "repos/$repo/check-runs/$id/annotations?per_page=100") || ran "cannot read annotations of run $run_id"
+count=$(printf '%s' "$notes" | jq -r --arg t "$TITLE" '[.[] | select(.title == $t)] | length' 2> /dev/null) \
+    || ran "unreadable annotations of run $run_id"
+[ "$count" -ge 1 ] 2> /dev/null || ran "run $run_id has no $TITLE annotation"
+# A notice any other step of the job echoed would pass for the leg's own: more than one, empty or not, is refused.
+[ "$count" -eq 1 ] || ran "run $run_id has more than one $TITLE annotation"
 messages=$(printf '%s' "$notes" | jq -r --arg t "$TITLE" '.[] | select(.title == $t) | .message | gsub("\n"; " ")' 2> /dev/null) \
     || ran "unreadable annotations of run $run_id"
-[ -n "$messages" ] || ran "run $run_id has no $TITLE annotation"
-# A notice any other step of the job echoed would pass for the leg's own: more than one is refused.
-[ "$(printf '%s\n' "$messages" | grep -c .)" -eq 1 ] || ran "run $run_id has more than one $TITLE annotation"
 
 field() { # message key
     local w

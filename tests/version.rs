@@ -195,6 +195,7 @@ fn a_version_bump_is_covered_by_version_form() {
     let (gates, trail) = f.verdict();
     assert_eq!(gates, ["test"], "{trail}");
     assert!(trail.contains("(by version form)"), "{trail}");
+    assert!(trail.contains("version form "), "{trail}");
 }
 
 #[test]
@@ -216,6 +217,7 @@ fn a_half_bump_is_not_covered() {
     f.commit("half bump");
     let (gates, trail) = f.verdict();
     assert!(gates.is_empty(), "{trail}");
+    assert!(trail.contains("no version form here"), "{trail}");
 }
 
 #[test]

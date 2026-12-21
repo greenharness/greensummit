@@ -285,7 +285,7 @@ impl Judge<'_> {
                 Err(why) => {
                     push_reason(
                         &mut self.trail,
-                        format!("no version form here ({why:?}); the version route is not used"),
+                        format!("no version form here ({why}); the version route is not used"),
                     );
                     None
                 }
