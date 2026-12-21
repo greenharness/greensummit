@@ -25,6 +25,7 @@ pub mod produce;
 pub mod sign;
 pub mod spec;
 pub mod verify;
+mod version;
 
 mod git;
 

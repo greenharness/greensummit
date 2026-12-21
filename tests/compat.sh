@@ -69,4 +69,12 @@ append_note "$R" "$(payload_for "$R" g1 "$PLATFORM")" "$WORK/key"
 append_note "$R" "$(payload_for "$R" g2 "$PLATFORM")" "$WORK/key"
 check_one_of "two valid blocks: block 1 or nothing, never the union" "g1|" "$R"
 
+# The version form (2.1.0): a `canon-version` line and an `@version-exempt`
+# directive are unknown to a 1.1.0 verifier. The block is read by its tree as
+# before, and after a version bump it covers nothing: the gate runs.
+version_bumped_repo "$R" "$WORK/key"
+check "a version bump with a canon-version block and @version-exempt: nothing" "" "$R"
+git -C "$R" reset -q --hard HEAD~1
+check "the same block on its own tree, with the extra line: reported" "test" "$R"
+
 summary

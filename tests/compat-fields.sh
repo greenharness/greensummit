@@ -140,4 +140,15 @@ fi
 optout_repo '@plan-exempt off\n' 'set planExempt off\n'
 check "both opt-outs: nothing by canonical tree, whatever the version" "" "$R"
 
+# The version form (2.1.0). A `canon-version` line is an unknown field, and an
+# `@version-exempt` directive an invalid one, to every verifier but the
+# current binary: after a version bump they all run the gate. The binary
+# covers a block only when its `canon-version` is the checked tree's form,
+# which the oid here is not (src/tests.rs and tests/version.rs hold the
+# positive case, with a signer that computes the form).
+version_bumped_repo "$R" "$WORK/key"
+check "a version bump with a foreign canon-version block: nothing" "" "$R"
+git -C "$R" reset -q --hard HEAD~1
+check "the block on its own tree, with a canon-version line: reported" "test" "$R"
+
 summary

@@ -75,6 +75,7 @@ single most common way to get an implementation wrong.
 | `platform <arch>-<os>` | where they ran, e.g. `x86_64-linux`, `aarch64-macos`, `x86_64-windows` |
 | `input <gate> <fp>` | optional; see "Input fingerprints" |
 | `canon <oid>` | optional; see "Canonical tree" |
+| `canon-version <oid>` | optional; see "Version form" |
 | `greengate <version>` | the producer version, informational |
 
 `tree`, `gates` and `platform` are **required**. A v2 payload missing any of
@@ -315,10 +316,17 @@ before anything is parsed, and identical in both implementations:
   listing and so the fingerprint change. This is how a gate says "nothing
   here yet, and it matters if there is": a config file that changes a tool's
   verdict, a build script, a directory the build tool discovers by itself.
-- **The directive** (1.6.0). A line whose first token starts with `@` is a
-  directive, never a gate. The only one is `@plan-exempt off` (blanks around
-  and between the two words; see "Canonical tree", "Opt-out"); any other is
-  invalid. A spec may hold the directive alone and declare no gate.
+- **The directives.** A line whose first token starts with `@` is a
+  directive, never a gate. `@plan-exempt off` (1.6.0; blanks around and
+  between the two words; see "Canonical tree", "Opt-out") and, since 2.1.0,
+  `@version-exempt <gate>...` and `@version-files <path>...` (see "Version
+  form"); any other is invalid. A spec may hold directives alone and declare
+  no gate. `@version-exempt` takes at least one gate name (the alphabet of a
+  gate, a repeat ignored) and may name a gate the spec does not declare;
+  `@version-files` takes at least one and at most 64 literal paths under the
+  rules above, none with a `?` marker. Each of the two appears at most once
+  per spec; a second line, an empty list, a bad name or path, or too many,
+  invalidates the spec. `tests/vectors/spec.txt` holds the known answers.
 - **Any violation invalidates the whole spec**, never one line: a line that
   silently dropped out would be one the author believes is protecting
   something.
@@ -473,6 +481,72 @@ shares the 64-verification budget, last in the visit order.
 formatter or linter over the whole tree, a link checker) would be skipped on a
 plans-only change; such a repository opts out. Existence is bound, so a check
 that a cited plan exists is re-run when one is added, deleted or renamed.
+
+### Version form
+
+Since 2.1.0. A release bumps a version string in a few manifests and writes a
+changelog entry, and nothing else; the version form lets a gate that does not
+read those bytes keep its verdict across that bump.
+
+**Opt-in.** `@version-exempt <gate>...` in the checked tree's valid
+`greensummit-inputs` names the gates the route may cover; `@version-files
+<path>...` names extra JSON files (a plugin manifest, say) whose top-level
+`version` is a version field. Both leave the canonical route open, and
+`@plan-exempt off` closes the version route with it. Both are read only when
+the whole spec is valid, so a verifier before 2.1.0, which finds the
+directive invalid, runs the gate (`verify.sh` included: it never grants this
+route).
+
+**Definition.** `version_form(T)` is `git hash-object --stdin` of the
+canonical text of `T` (see "Canonical tree": plans zeroed) with two changes.
+Per file, the object id of each file below that holds a version field is
+replaced by the id of its content with every version string replaced by
+`@@VERSION@@`; and the object id of a regular root `CHANGELOG.md` is replaced
+by zeros of the same length (its existence stays). The files, read as bytes
+and refused over 1 MiB, and the fields in them:
+
+- every `Cargo.toml` of the tree: `version` in `[package]` and
+  `[workspace.package]`, and the `=X` requirement (`version = "=X"` of an
+  inline table or `[dependencies.<name>]`, or the string `"=X"`) of a
+  dependency table naming a package whose manifest is in the tree;
+- every `Cargo.lock`: `version` of every `[[package]]` stanza with no
+  `source`;
+- the root `package.json`: the top-level `version`;
+- each `@version-files` file: the top-level `version`.
+
+**No form.** The form exists only when at least one field is blanked, every
+blanked field holds one and the same string, that string is SemVer 2.0 (no
+leading `v`, no blanks), and every file was read unambiguously: a field
+twice, a malformed manifest or one with an escape in a version string, a
+declared file missing or not a regular file, a file over 1 MiB, or a failing
+git means no form. A string the scanner does not recognise is left as it is,
+so it can only make two forms differ.
+
+**The payload line.** `canon-version <oid>`: exactly two blank-separated
+fields and an oid of 40 or 64 lowercase hex digits, after `canon` and before
+`greengate`; the first occurrence wins. A producer writes it only where it
+writes `canon` and a form exists, and files the block under `Kv(v)`, below,
+in the inputs ref. Verifiers before 2.1.0 ignore the line (fields are read by
+prefix).
+
+**The key.** `Kv(v)` is `git hash-object --stdin` over exactly the bytes
+`greensummit-version <v>\n`, in `refs/notes/greensummit-inputs`.
+
+**The rule.** A gate of a verified block, not covered by its tree or its
+canonical tree, is covered when the block's `canon-version` equals
+`version_form` of the checked-out tree, the gate is named by `@version-exempt`
+in the checked tree's valid spec, and the canonical route is open (the
+checked-out tree has a `canon`). It is reported as `(by version form)`, and
+the form and `Kv` are named once. A block without the line, or with another
+form, covers nothing by this route.
+
+**Lookup.** After `Kc`, one more: `Kv` in the inputs ref, in the order "Which
+refs are read" gives, sharing the 64-verification budget, last in the visit
+order. The route is looked up only when the spec names `@version-exempt` and
+the checked tree has a form.
+
+**What it does not bind.** The gate's own reading of the manifests: a gate
+that depends on the version string (a test that prints it) is not named.
 
 ### Which refs are read
 
