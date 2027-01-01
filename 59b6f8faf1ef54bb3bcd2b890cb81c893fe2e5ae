@@ -11,3 +11,21 @@ RFQerK+MWJ4bjChwcAAAALZ3JlZW5zdW1taXQAAAAAAAAABnNoYTUxMgAAAFMAAAALc3No
 LWVkMjU1MTkAAABAYlRyvkri5uDmeMnGdAF09hl1X93BuJr28LFuj/VbSLhKITAlYbNcDz
 zJRlAxZ29rIk1Tj2lnp4UZCI7Roh/IAA==
 -----END SSH SIGNATURE-----
+
+greensummit-v2
+tree 59b6f8faf1ef54bb3bcd2b890cb81c893fe2e5ae
+gates ci-fmt ci-clippy ci-shellcheck
+platform x86_64-linux
+input ci-fmt 8ef45ec4bb5786f606e6d6f268693832eabba545
+input ci-clippy f1df7f8a4caf9e690f3fd1dcadc45e50b0912e71
+input ci-shellcheck 2909cc331d0a048ae92fd7999b8e070724b26581
+canon db7a975f688753885f3617d9dc590d3776d59775
+canon-version 7d5d5d5ccc890be914503760f2e559557b4c1358
+greengate attest-sign
+
+-----BEGIN SSH SIGNATURE-----
+U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgXgkkM9Ogr4XOuBmQ3r30uyjiP8
+aHsHBNrVvskb9KzzgAAAALZ3JlZW5zdW1taXQAAAAAAAAABnNoYTUxMgAAAFMAAAALc3No
+LWVkMjU1MTkAAABAiYldhFKTUds68cmhgY47/wUe7KyUAtfjRuucNoJh3M+wnRuCH4lPCt
+a6pqdmAv5aZwvEPtkfuuJudj4KFgGdDw==
+-----END SSH SIGNATURE-----
