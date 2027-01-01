@@ -2,18 +2,6 @@
 
 ## Unreleased
 
-## 2.2.0
-
-- **`reuse` compares tool versions.** A new optional input `tools` (`--tools`),
-  one `name=version` a line, is written by `record` as a `tools=` field of the
-  notice and must be equal on the `reuse` side, else `ran: run <id> recorded
-  tools <a>, not <b>`. Without it a record is byte for byte 2.1.0's. A 2.1.0
-  reader ignores the field, so move both steps together.
-- **`reuse` reads every page** of a job's annotations and of the check runs, so
-  a notice past the first hundred is found, and a second one is refused. It
-  needs `gh` 2.48 or later (`--slurp`); an older one answers `ran:`.
-- **`reuse` says `unreadable annotations`**, not `no annotation`, when the
-  answer of `gh` is not one JSON document.
 - **BREAKING: `fingerprint::Error::UnreadableManifest` names its file.** It is
   now the struct variant `UnreadableManifest { path: String }`, so a caller
   that matches on the unit variant no longer compiles; match it as
@@ -29,6 +17,19 @@
   comma is a malformed annotation, and the gates run.
 - The library break makes the next release a major one, so the `@v2` action
   does not get these changes: its consumers see them once they move to that major.
+
+## 2.2.0
+
+- **`reuse` compares tool versions.** A new optional input `tools` (`--tools`),
+  one `name=version` a line, is written by `record` as a `tools=` field of the
+  notice and must be equal on the `reuse` side, else `ran: run <id> recorded
+  tools <a>, not <b>`. Without it a record is byte for byte 2.1.0's. A 2.1.0
+  reader ignores the field, so move both steps together.
+- **`reuse` reads every page** of a job's annotations and of the check runs, so
+  a notice past the first hundred is found, and a second one is refused. It
+  needs `gh` 2.48 or later (`--slurp`); an older one answers `ran:`.
+- **`reuse` says `unreadable annotations`**, not `no annotation`, when the
+  answer of `gh` is not one JSON document.
 
 ## 2.1.0
 
