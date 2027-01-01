@@ -841,7 +841,7 @@ mark_verified_under() {
 }
 covered=; seen=; seen_blocks=; verified_under=; tried=; verifications=0; exhausted=
 judge_note() {
-    local nref=$1 object=$2 at=$3 note_oid body ranges nblocks n ps pe ss se where payload tree gates ran_on signer bh kept how accepted canon_ok claimed here every_principal bound_refusal candidate bound
+    local nref=$1 object=$2 at=$3 note_oid body ranges nblocks n ps pe ss se where payload tree gates ran_on signer bh kept how tail accepted canon_ok claimed here every_principal bound_refusal candidate bound
     # Returns 1 only when the ref holds no note for the object: the caller
     # reads the next name set then, and only then.
     note_oid=$(git notes --ref "$nref" list "$object" 2> /dev/null) || return 1
@@ -969,11 +969,12 @@ PRINCIPALS
             fi
         fi
         if [ "$tree" = "$head_tree" ]; then
-            kept=$(kept_gates yes "$gates" "$payload"); how=
+            kept=$(kept_gates yes "$gates" "$payload"); how=; tail=": $kept"
         elif [ -n "$canon_ok" ]; then
-            kept=$(kept_gates yes "$gates" "$payload"); how=" (by canonical tree)"
+            kept=$(kept_gates yes "$gates" "$payload"); how=" (by canonical tree)"; tail=": $kept"
         else
-            kept=$(kept_gates no "$gates" "$payload"); how=" (by input fingerprint)"
+            # A route that judges gate by gate names its gates beside itself.
+            kept=$(kept_gates no "$gates" "$payload"); how=" (by input fingerprint: $kept)"; tail=
         fi
         if [ -z "$kept" ]; then
             note "attested tree $tree is not the checked-out tree $head_tree and neither its canonical tree nor an input fingerprint of $where matches"
@@ -988,7 +989,7 @@ PRINCIPALS
             covered=$(union "$covered" "$kept")
             mark_verified_under
             [ -z "$canon_ok" ] || canon_used=1
-            note "covered by $signer on $ran_on$how: $kept"
+            note "covered by $signer on $ran_on$how$tail"
             continue
         fi
         accepted=$(intersect "$kept" "$anywhere")

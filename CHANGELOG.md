@@ -14,6 +14,20 @@
   needs `gh` 2.48 or later (`--slurp`); an older one answers `ran:`.
 - **`reuse` says `unreadable annotations`**, not `no annotation`, when the
   answer of `gh` is not one JSON document.
+- **BREAKING: `fingerprint::Error::UnreadableManifest` names its file.** It is
+  now the struct variant `UnreadableManifest { path: String }`, so a caller
+  that matches on the unit variant no longer compiles. Its message, and the
+  `no version form` lines that print it, say which manifest closed the route.
+- **One trail line per route.** A block covered partly by input fingerprint
+  and partly by version form gets one line for each, naming its own gates:
+  `(by input fingerprint: <gates>)` and `(by version form: <gates>)`, from the
+  binary and, for fingerprints, from `verify.sh`. The `version form <v>, key
+  <k>` line appears only when a gate covered by version form counted. Which
+  gates are covered, and every machine output, are unchanged.
+- **The reuse sub-action refuses a cut-off `gates=`.** A list ending in a
+  comma is a malformed annotation, and the gates run.
+- Consumers of the `@v2` action see the new lines only once they move to the
+  release that holds them.
 
 ## 2.1.0
 

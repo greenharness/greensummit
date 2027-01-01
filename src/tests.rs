@@ -1221,6 +1221,49 @@ fn form_of_owned(
 
 const VSPEC: &str = "@version-exempt test\n";
 
+fn unreadable(path: &str) -> FpError {
+    FpError::UnreadableManifest { path: path.into() }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlinked_or_non_utf8_manifest_below_the_root_is_named() {
+    for (name, symlink) in [("vs-link", true), ("vs-utf8", false)] {
+        let (repo, _) = committed(
+            name,
+            &[
+                ("real.toml", "[package]\nversion = \"1.0.0\"\n"),
+                (".github/greensummit-inputs", VSPEC),
+            ],
+        );
+        let bad = repo.join("sub/Cargo.toml");
+        std::fs::create_dir_all(repo.join("sub")).unwrap();
+        if symlink {
+            std::os::unix::fs::symlink("../real.toml", &bad).unwrap();
+        } else {
+            std::fs::write(&bad, [0xff, 0xfe]).unwrap();
+        }
+        let git = |args: &[&str]| {
+            let out = std::process::Command::new("git")
+                .current_dir(&repo)
+                .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+                .args(args)
+                .env("GIT_CONFIG_GLOBAL", "/dev/null")
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "git {args:?}");
+            String::from_utf8_lossy(&out.stdout).trim().to_string()
+        };
+        git(&["add", "-A"]);
+        git(&["commit", "-qm", "bad manifest"]);
+        let spec = parse_spec(VSPEC.as_bytes()).unwrap();
+        let got = version_form(&repo, &git(&["rev-parse", "HEAD^{tree}"]), &spec);
+        let _ = std::fs::remove_dir_all(&repo); // temp dir cleanup; a leftover is harmless
+        assert_eq!(got, Err(unreadable("sub/Cargo.toml")), "{name}");
+    }
+}
+
 #[test]
 fn a_bump_of_the_version_fields_leaves_the_form_unchanged() {
     let before = form_of_owned("vf-a", &demo("1.0.0", "# one\n"), VSPEC).unwrap();
@@ -1266,7 +1309,7 @@ fn a_bump_in_a_workspace_with_member_requirements_and_package_json() {
     // A declared file that is not there is no form.
     assert_eq!(
         form_of_owned("vw-d", &make("0.4.0")[..4], spec),
-        Err(FpError::UnreadableManifest)
+        Err(unreadable("plugin/plugin.json"))
     );
 }
 
@@ -1324,7 +1367,7 @@ fn a_malformed_or_ambiguous_manifest_has_no_form() {
         let files = [("Cargo.toml", toml)];
         assert_eq!(
             form_of("vm", &files, VSPEC),
-            Err(FpError::UnreadableManifest),
+            Err(unreadable("Cargo.toml")),
             "{what}"
         );
     }
@@ -1346,7 +1389,7 @@ fn a_malformed_or_ambiguous_manifest_has_no_form() {
         let files = [("package.json", json)];
         assert_eq!(
             form_of("vj", &files, VSPEC),
-            Err(FpError::UnreadableManifest),
+            Err(unreadable("package.json")),
             "{what}"
         );
     }
@@ -1398,10 +1441,7 @@ fn a_change_outside_the_fields_changes_the_form() {
 fn an_oversized_manifest_has_no_form() {
     let big = format!("{}[package]\nversion = \"1.0.0\"\n", "#\n".repeat(600_000));
     let files = [("Cargo.toml", big.as_str())];
-    assert_eq!(
-        form_of("vo", &files, VSPEC),
-        Err(FpError::UnreadableManifest)
-    );
+    assert_eq!(form_of("vo", &files, VSPEC), Err(unreadable("Cargo.toml")));
 }
 
 #[test]

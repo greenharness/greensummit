@@ -241,6 +241,8 @@ while IFS= read -r message; do
         esac
     done
     IFS=$old_ifs
+    # splitting drops a trailing empty field, so a cut-off list is caught here
+    case $n_gates in *,) ok_gates= ;; esac
     [ -n "$ok_gates" ] || { malformed=1; continue; }
     read_tools "$message" || { malformed=1; continue; }
     [ -n "$n_gates" ] || { empty=1; continue; }

@@ -131,8 +131,19 @@ impl Fixture {
         extra_keys: &[String],
         edit: impl Fn(&str) -> String,
     ) -> bool {
+        self.attest_gates("test", tree, extra_keys, edit)
+    }
+
+    /// `attest_with_tree`, for the space-separated `gates`.
+    fn attest_gates(
+        &self,
+        gates: &str,
+        tree: &str,
+        extra_keys: &[String],
+        edit: impl Fn(&str) -> String,
+    ) -> bool {
         let mut log = Vec::new();
-        let att = attestation(&self.dir, tree, "test", PLATFORM, "t", &mut log);
+        let att = attestation(&self.dir, tree, gates, PLATFORM, "t", &mut log);
         let payload = edit(&att.payload);
         let carries = payload.contains("\ncanon-version ");
         std::fs::write(self.dir.join("payload"), &payload).unwrap();
@@ -199,7 +210,7 @@ fn a_version_bump_is_covered_by_version_form() {
     f.commit("bump");
     let (gates, trail) = f.verdict();
     assert_eq!(gates, ["test"], "{trail}");
-    assert!(trail.contains("(by version form)"), "{trail}");
+    assert!(trail.contains("(by version form: test)"), "{trail}");
     assert!(trail.contains("version form "), "{trail}");
 }
 
@@ -250,7 +261,7 @@ fn a_block_from_an_older_signer_covers_nothing_by_version() {
     f.commit("bump");
     let (gates, trail) = f.verdict();
     assert!(gates.is_empty(), "{trail}");
-    assert!(!trail.contains("(by version form)"), "{trail}");
+    assert!(!trail.contains("by version form"), "{trail}");
 }
 
 #[test]
@@ -298,7 +309,7 @@ fn a_claim_the_verifier_can_reach_covers_a_named_gate_by_version() {
     // The control of the next test: the same block, reachable, route open.
     let (gates, trail) = bumped_with_a_reachable_claim("control", "@version-exempt test\n");
     assert_eq!(gates, vec!["test".to_string()], "{trail}");
-    assert!(trail.contains("(by version form)"), "{trail}");
+    assert!(trail.contains("(by version form: test)"), "{trail}");
 }
 
 #[test]
@@ -306,6 +317,91 @@ fn a_verifier_tree_that_opted_out_ignores_a_signed_canon_version() {
     let (gates, trail) =
         bumped_with_a_reachable_claim("verifieroptout", "@version-exempt test\n@plan-exempt off\n");
     assert!(gates.is_empty(), "{trail}");
-    assert!(!trail.contains("(by version form)"), "{trail}");
+    assert!(!trail.contains("by version form"), "{trail}");
     assert!(trail.contains("planExempt is off here"), "{trail}");
+}
+
+/// A block for `lint test`, `lint` declared and unchanged, both
+/// version-exempt, checked on a bumped tree: one block, two routes.
+fn mixed(name: &str) -> Fixture {
+    let f = Fixture::new(name);
+    f.write(
+        ".github/greensummit-inputs",
+        "lint src.txt\n@version-exempt lint test\n",
+    );
+    f.commit("declare lint");
+    assert!(f.attest_gates("lint test", &f.tree(), &[], |p| p.to_string()));
+    bump(&f, "1.1.0");
+    f.commit("bump");
+    f
+}
+
+fn signer_lines(trail: &str) -> Vec<&str> {
+    trail
+        .lines()
+        .filter(|l| l.starts_with("covered by ") || l.starts_with("attested on "))
+        .collect()
+}
+
+#[test]
+fn a_mixed_block_gets_one_line_per_route() {
+    let f = mixed("mixed");
+    let (gates, trail) = f.verdict();
+    assert_eq!(gates, ["lint", "test"], "{trail}");
+    assert_eq!(
+        signer_lines(&trail),
+        [
+            "covered by ci@example.org on x86_64-linux (by input fingerprint: lint)",
+            "covered by ci@example.org on x86_64-linux (by version form: test)",
+        ],
+        "{trail}"
+    );
+}
+
+#[test]
+fn a_mixed_block_of_another_platform_accepts_per_route() {
+    let f = mixed("mixedforeign");
+    let (gates, trail) = f.verdict_on("aarch64-macos", &["test".to_string()]);
+    assert_eq!(gates, ["test"], "{trail}");
+    assert_eq!(
+        signer_lines(&trail),
+        [
+            "attested on x86_64-linux by ci@example.org (by input fingerprint: lint), this leg is aarch64-macos",
+            "attested on x86_64-linux by ci@example.org (by version form: test), this leg is aarch64-macos; accepted anywhere: test",
+        ],
+        "{trail}"
+    );
+    assert!(trail.contains(", key "), "{trail}");
+}
+
+#[test]
+fn the_version_key_is_not_named_when_no_version_form_gate_counted() {
+    let f = mixed("mixedlint");
+    let (gates, trail) = f.verdict_on("aarch64-macos", &["lint".to_string()]);
+    assert_eq!(gates, ["lint"], "{trail}");
+    assert!(!trail.contains(", key "), "{trail}");
+}
+
+#[test]
+fn a_malformed_manifest_below_the_root_is_named() {
+    let f = Fixture::new("badmanifest");
+    assert!(f.attest());
+    bump(&f, "1.1.0");
+    std::fs::create_dir_all(f.dir.join("fixtures/bad")).unwrap();
+    f.write("fixtures/bad/Cargo.toml", "[package\n");
+    git(&f.dir, &["add", "--", "fixtures/bad/Cargo.toml"]);
+    f.commit("bump and a malformed manifest");
+    let spec = greensummit::spec::parse_spec(SPEC.as_bytes()).unwrap();
+    match greensummit::fingerprint::version_form(&f.dir, &f.tree(), &spec) {
+        Err(greensummit::fingerprint::Error::UnreadableManifest { path, .. }) => {
+            assert_eq!(path, "fixtures/bad/Cargo.toml")
+        }
+        other => panic!("{other:?}"),
+    }
+    let (gates, trail) = f.verdict();
+    assert!(gates.is_empty(), "{trail}");
+    assert!(
+        trail.contains("no version form here (the manifest fixtures/bad/Cargo.toml cannot be read"),
+        "{trail}"
+    );
 }

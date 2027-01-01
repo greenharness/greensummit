@@ -371,6 +371,29 @@ attach_input "$R" "$(payload_for "$R" test s390x-aix "" "test=$(printf 'c%.0s' $
 move_tree "$R"
 check "fp: --anywhere never rescues a wrong fingerprint" "" "$R" --anywhere test
 
+# The trail of the fingerprint route, the same words from either implementation.
+fp_trail() { # name line [flags...]
+    local name=$1 want=$2 got
+    shift 2
+    # shellcheck disable=SC2046,SC2086  # the command line word-splits on purpose
+    got=$(cd "$R" && set -- $(explain_impl) "$@" && "$@" 2>&1 > /dev/null < /dev/null)
+    case $got$'\n' in
+        *"$want"$'\n'*) ok "$name" ;;
+        *) fail "$name" "want line [$want] got [$got]" ;;
+    esac
+}
+fp_repo; attest_fp test; move_tree "$R"
+fp_trail "fp: the covered line names its gates" \
+    "covered by signer@example.org on $PLATFORM (by input fingerprint: test)" --platform "$PLATFORM"
+fp_repo
+fp=$(fp_of "$R" test)
+attach_input "$R" "$(payload_for "$R" test s390x-aix "" "test=$fp")" "$WORK/key" test "$fp"
+move_tree "$R"
+foreign="attested on s390x-aix by signer@example.org (by input fingerprint: test), this leg is $PLATFORM"
+fp_trail "fp: the foreign-platform line names its gates" "$foreign" --platform "$PLATFORM"
+fp_trail "fp: ...and what was accepted anywhere" "$foreign; accepted anywhere: test" \
+    --platform "$PLATFORM" --anywhere test
+
 # The grammar: any violation invalidates the WHOLE spec. The fixture computes
 # the key the spec WOULD have used and proves nobody looks there.
 bad_spec() { # name spec-file   (a file, not a variable — a variable cannot hold

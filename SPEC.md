@@ -536,8 +536,11 @@ prefix).
 canonical tree, is covered when the block's `canon-version` equals
 `version_form` of the checked-out tree, the gate is named by `@version-exempt`
 in the checked tree's valid spec, and the canonical route is open (the
-checked-out tree has a `canon`). It is reported as `(by version form)`, and
-the form and `Kv` are named once. A block without the line, or with another
+checked-out tree has a `canon`). A block of another tree and another
+canonical tree is reported one line per route, each naming the gates that
+route covered, `(by input fingerprint: <gates>)` first and then
+`(by version form: <gates>)`; the form and `Kv` are named once, and only when
+a gate covered by version form counted. A block without the line, or with another
 form, covers nothing by this route.
 
 **Lookup.** After `Kc`, one more: `Kv` in the inputs ref, in the order "Which

@@ -130,6 +130,23 @@ world completed success github-actions "tree=$TREE platform=$PLAT gates="
 expect "empty gates" "$NO_GATES"$'\nsummary=ran: run 777 recorded no gate'
 world completed success github-actions "tree=$TREE platform=aarch64-macos gates=build:$H_BUILD"
 expect "another platform" "$NO_GATES"$'\nsummary=ran: run 777 recorded another platform than '"$PLAT"
+world completed success github-actions "tree=$TREE platform=$PLAT gates=build:$H_BUILD,"
+expect "a trailing comma cuts the list off" "$NO_GATES"$'\nsummary=ran: run 777 has a malformed greensummit-leg annotation'
+
+# The 64-character limit of a gate name, on both sides.
+NAME64=$(printf 'n%.0s' $(seq 64))
+NAME65=${NAME64}n
+notice=$(cd "$SRC" && bash "$REUSE" record --platform "$PLAT" --gates "$NAME64=cargo build")
+world completed success github-actions "${notice#::notice title=greensummit-leg::}"
+expect "a 64-character gate name is recorded and read back" "gates=$NAME64"$'\nreused=true\nsummary=reused unit from run 777'
+err=$( (cd "$SRC" && bash "$REUSE" record --platform "$PLAT" --gates "$NAME65=cargo build") 2>&1 > /dev/null); rc=$?
+case "$rc:$err" in
+    "2:"*"64 characters"*) ok "record refuses a 65-character gate name, naming the limit" ;;
+    *) fail "record refuses a 65-character gate name, naming the limit" "exit $rc: $err" ;;
+esac
+world completed success github-actions "tree=$TREE platform=$PLAT gates=build:$H_BUILD,$NAME65:$H_BUILD"
+expect "a forged 65-character gate name is refused" "$NO_GATES"$'\nsummary=ran: run 777 has a malformed greensummit-leg annotation'
+
 # A matrix job name has blanks and parentheses: the query carries them encoded.
 JOB='unit tests (ubuntu)'
 world completed success github-actions "$GOOD_MSG"

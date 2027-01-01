@@ -79,6 +79,41 @@ enum Lookup {
     Found,
 }
 
+/// The way a verified block covers a gate, as the trail names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Route {
+    Tree,
+    CanonicalTree,
+    InputFingerprint,
+    VersionForm,
+}
+
+impl Route {
+    /// What follows the signer or the platform: the route, and for a route
+    /// that judges gate by gate, the gates it covered.
+    fn tag(self, gates: &str) -> String {
+        match self {
+            Route::Tree => String::new(),
+            Route::CanonicalTree => " (by canonical tree)".into(),
+            Route::InputFingerprint => format!(" (by input fingerprint: {gates})"),
+            Route::VersionForm => format!(" (by version form: {gates})"),
+        }
+    }
+
+    /// The line for gates covered on a platform this leg accepts.
+    fn covered_line(self, signer: &str, ran_on: &str, gates: &str) -> String {
+        let tag = self.tag(gates);
+        match self {
+            Route::Tree | Route::CanonicalTree => {
+                format!("covered by {signer} on {ran_on}{tag}: {gates}")
+            }
+            Route::InputFingerprint | Route::VersionForm => {
+                format!("covered by {signer} on {ran_on}{tag}")
+            }
+        }
+    }
+}
+
 /// Record a reason, unless it repeats the one before it.
 fn push_reason(trail: &mut Vec<String>, reason: String) {
     if trail.last() != Some(&reason) {
@@ -447,7 +482,7 @@ impl Judge<'_> {
             );
             // The version route: only for a gate the checked tree's own spec
             // names, and only when the block's form is this tree's form.
-            let mut by_version = false;
+            let before_version = kept.len();
             if !tree_matches && !canon_matches {
                 if let Some(claimed) = version_claim(payload) {
                     if self.version_here().as_deref() == Some(claimed) {
@@ -456,7 +491,6 @@ impl Judge<'_> {
                             let named = exempt.as_ref().is_some_and(|e| e.iter().any(|x| x == g));
                             if named && !kept.iter().any(|k| k == g) {
                                 kept.push(g.to_string());
-                                by_version = true;
                             }
                         }
                     }
@@ -472,16 +506,19 @@ impl Judge<'_> {
                 );
                 continue;
             }
-            let how = if tree_matches {
-                ""
+            // The version route only adds what the others left, so its gates
+            // are the tail of `kept`.
+            let (first, by_version) = kept.split_at(before_version);
+            let first_route = if tree_matches {
+                Route::Tree
             } else if canon_matches {
-                " (by canonical tree)"
-            } else if by_version {
-                " (by version form)"
+                Route::CanonicalTree
             } else {
-                " (by input fingerprint)"
+                Route::InputFingerprint
             };
-            let kept_str = kept.join(" ");
+            let routes = [(first_route, first), (Route::VersionForm, by_version)]
+                .into_iter()
+                .filter(|(_, gates)| !gates.is_empty());
             let verified_under = names.namespace;
             // A pass is a pass ON SOMETHING: a macOS `cargo test` is no
             // evidence about the Windows leg of a matrix.
@@ -489,31 +526,35 @@ impl Judge<'_> {
                 union(&mut self.covered, kept.iter().map(String::as_str));
                 union(&mut self.verified_under, std::iter::once(verified_under));
                 self.canon_used |= canon_matches;
-                self.version_used |= by_version;
-                push_reason(
-                    &mut self.trail,
-                    format!("covered by {signer} on {ran_on}{how}: {kept_str}"),
-                );
+                self.version_used |= !by_version.is_empty();
+                for (route, gates) in routes {
+                    let line = route.covered_line(&signer, ran_on, &gates.join(" "));
+                    push_reason(&mut self.trail, line);
+                }
                 continue;
             }
-            let accepted: Vec<&str> = kept
-                .iter()
-                .map(String::as_str)
-                .filter(|g| self.anywhere.iter().any(|a| a == g))
-                .collect();
-            union(&mut self.covered, accepted.iter().copied());
-            if !accepted.is_empty() {
-                union(&mut self.verified_under, std::iter::once(verified_under));
-            }
-            self.canon_used |= canon_matches && !accepted.is_empty();
-            self.version_used |= by_version && !accepted.is_empty();
             let want = self.require_platform.unwrap_or("any");
-            let mut reason = format!("attested on {ran_on} by {signer}{how}, this leg is {want}");
-            if !accepted.is_empty() {
-                reason.push_str("; accepted anywhere: ");
-                reason.push_str(&accepted.join(" "));
+            for (route, gates) in routes {
+                let accepted: Vec<&str> = gates
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|g| self.anywhere.iter().any(|a| a == g))
+                    .collect();
+                union(&mut self.covered, accepted.iter().copied());
+                if !accepted.is_empty() {
+                    union(&mut self.verified_under, std::iter::once(verified_under));
+                }
+                self.canon_used |= route == Route::CanonicalTree && !accepted.is_empty();
+                self.version_used |= route == Route::VersionForm && !accepted.is_empty();
+                let tag = route.tag(&gates.join(" "));
+                let mut reason =
+                    format!("attested on {ran_on} by {signer}{tag}, this leg is {want}");
+                if !accepted.is_empty() {
+                    reason.push_str("; accepted anywhere: ");
+                    reason.push_str(&accepted.join(" "));
+                }
+                push_reason(&mut self.trail, reason);
             }
-            push_reason(&mut self.trail, reason);
         }
         Lookup::Found
     }

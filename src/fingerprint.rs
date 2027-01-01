@@ -31,8 +31,10 @@ pub enum Error {
     /// The one version string is not SemVer 2.0 without a leading `v`.
     InvalidVersion,
     /// A manifest is malformed, ambiguous, unreadable, over 1 MiB, or a
-    /// declared version file is missing or not a regular file.
-    UnreadableManifest,
+    /// declared version file is missing or not a regular file. `path` is
+    /// root-relative.
+    #[non_exhaustive]
+    UnreadableManifest { path: String },
 }
 
 impl std::fmt::Display for Error {
@@ -46,7 +48,12 @@ impl std::fmt::Display for Error {
             Error::NoVersionField => "no manifest holds a version field",
             Error::VersionsDiffer => "the version fields do not all hold one version",
             Error::InvalidVersion => "the version is not a SemVer 2.0 version",
-            Error::UnreadableManifest => "a manifest cannot be read unambiguously",
+            Error::UnreadableManifest { path } => {
+                return write!(
+                    f,
+                    "the manifest {path} cannot be read unambiguously (missing, not a regular file, over 1 MiB, not UTF-8 or malformed)"
+                )
+            }
         })
     }
 }
@@ -199,12 +206,18 @@ pub fn canon_key_in(root: &Path, names: &Names, canon: &str) -> Result<String, E
 /// The largest manifest the version form reads.
 const MAX_MANIFEST_BYTES: usize = 1 << 20;
 
+fn unreadable(path: &str) -> Error {
+    Error::UnreadableManifest {
+        path: path.to_string(),
+    }
+}
+
 /// The bytes of a blob of `tree`, refused when over [`MAX_MANIFEST_BYTES`].
 fn manifest(root: &Path, tree: &str, path: &str) -> Result<String, Error> {
     let bytes = git::stdout_bytes_in(root, &["cat-file", "blob", &format!("{tree}:{path}")])
         .filter(|b| b.len() <= MAX_MANIFEST_BYTES)
-        .ok_or(Error::UnreadableManifest)?;
-    String::from_utf8(bytes).map_err(|_| Error::UnreadableManifest)
+        .ok_or_else(|| unreadable(path))?;
+    String::from_utf8(bytes).map_err(|_| unreadable(path))
 }
 
 /// The version form of `tree` (SPEC.md, "Version form"): the canonical text
@@ -250,7 +263,7 @@ pub fn version_form(root: &Path, tree: &str, spec: &Spec) -> Result<String, Erro
     };
     for declared in &spec.version_files {
         if !tracked.iter().any(|(p, regular)| p == declared && *regular) {
-            return Err(Error::UnreadableManifest);
+            return Err(unreadable(declared));
         }
     }
     let manifests: Vec<&str> = tracked
@@ -260,7 +273,7 @@ pub fn version_form(root: &Path, tree: &str, spec: &Spec) -> Result<String, Erro
             if *regular {
                 Ok(p.as_str())
             } else {
-                Err(Error::UnreadableManifest)
+                Err(unreadable(p))
             }
         })
         .collect::<Result<_, _>>()?;
@@ -270,7 +283,7 @@ pub fn version_form(root: &Path, tree: &str, spec: &Spec) -> Result<String, Erro
     for path in &manifests {
         let body = manifest(root, tree, path)?;
         if file_name(path) == "Cargo.toml" {
-            let name = version::package_name(&body).map_err(|_| Error::UnreadableManifest)?;
+            let name = version::package_name(&body).map_err(|_| unreadable(path))?;
             members.extend(name);
         }
         sources.push((path, body));
@@ -287,7 +300,7 @@ pub fn version_form(root: &Path, tree: &str, spec: &Spec) -> Result<String, Erro
         } else {
             version::blank_json(body.as_bytes())
         }
-        .map_err(|_| Error::UnreadableManifest)?;
+        .map_err(|_| unreadable(path))?;
         if done.versions.is_empty() {
             continue;
         }
