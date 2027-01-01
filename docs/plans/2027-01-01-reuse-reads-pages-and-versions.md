@@ -161,6 +161,7 @@ ran, and the notice the field joins is already this action's own.
 | the same with `--tools ruff=0.9.1` | refused, naming both | `ran: run 50975245424 recorded tools none, not ruff:0.9.1` |
 | real `gh`, `per_page=1`, the fixture's two annotations | two pages | `[[1],[1]]` |
 | shellcheck on every script | exit 0 | exit 0 |
+| `make check` (lint, tests, conformance, compat, sign, fetch, reuse) | exit 0 | exit 0; the review fix after it (one message, CI steps) re-ran shellcheck and `make reuse-test` |
 
 The release check (`gh release view v2.2.0`) belongs to Phase 4's pull request.
 Also on this branch, generated and in no phase: the fleet pack refresh
@@ -174,5 +175,14 @@ Also on this branch, generated and in no phase: the fleet pack refresh
 - 2027-01-01: implemented by hand, not through relais: its profile runs
   `make check` under a 1200 s limit, and the baseline had passed 18 minutes
   without finishing on the loaded host.
+
+## Implementation review
+
+- implementation-review (opus): approve-with-changes twice; comment, results, control step and the `make check` row fixed. 156k, 106 s.
+- backend (sonnet): approve-with-changes, then approve; positive control and error text fixed. 101k, 91 s.
+- unix (sonnet): approve-with-changes, then approve; error text fixed. 71k, 43 s.
+- platform (sonnet): approve-with-changes, then approve; positive control added. 83k, 57 s.
+
+Next: Phase 4, the 2.2.0 release, in its own pull request.
 
 <!-- panel: repos=greensummit adds=contract reviewers=architect,backend,lang:rust,platform,po,tui,unix body-sha=a22cf0b5d063 -->
