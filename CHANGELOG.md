@@ -16,7 +16,8 @@
   answer of `gh` is not one JSON document.
 - **BREAKING: `fingerprint::Error::UnreadableManifest` names its file.** It is
   now the struct variant `UnreadableManifest { path: String }`, so a caller
-  that matches on the unit variant no longer compiles. Its message, and the
+  that matches on the unit variant no longer compiles; match it as
+  `UnreadableManifest { path, .. }`. Its message, and the
   `no version form` lines that print it, say which manifest closed the route.
 - **One trail line per route.** A block covered partly by input fingerprint
   and partly by version form gets one line for each, naming its own gates:
@@ -26,8 +27,8 @@
   gates are covered, and every machine output, are unchanged.
 - **The reuse sub-action refuses a cut-off `gates=`.** A list ending in a
   comma is a malformed annotation, and the gates run.
-- Consumers of the `@v2` action see the new lines only once they move to the
-  release that holds them.
+- The library break makes the next release a major one, so the `@v2` action
+  does not get these changes: its consumers see them once they move to that major.
 
 ## 2.1.0
 

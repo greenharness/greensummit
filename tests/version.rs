@@ -359,6 +359,26 @@ fn a_mixed_block_gets_one_line_per_route() {
 }
 
 #[test]
+fn two_mixed_blocks_alike_are_reported_once() {
+    let f = Fixture::new("mixedtwice");
+    f.write(
+        ".github/greensummit-inputs",
+        "lint src.txt\n@version-exempt lint test\n",
+    );
+    f.commit("declare lint");
+    for producer in ["greengate one", "greengate two"] {
+        f.attest_gates("lint test", &f.tree(), &[], |p| {
+            p.replace("greengate t", producer)
+        });
+    }
+    bump(&f, "1.1.0");
+    f.commit("bump");
+    let (gates, trail) = f.verdict();
+    assert_eq!(gates, ["lint", "test"], "{trail}");
+    assert_eq!(signer_lines(&trail).len(), 2, "{trail}");
+}
+
+#[test]
 fn a_mixed_block_of_another_platform_accepts_per_route() {
     let f = mixed("mixedforeign");
     let (gates, trail) = f.verdict_on("aarch64-macos", &["test".to_string()]);

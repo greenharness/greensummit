@@ -39,22 +39,20 @@ pub enum Error {
 
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Error::NotDeclared => "the spec declares no such gate",
-            Error::MissingPath => "a declared path does not exist in this tree",
-            Error::EmptyListing => "the declared paths list nothing",
-            Error::Malformed => "the tree listing is malformed",
-            Error::Git => "git failed",
-            Error::NoVersionField => "no manifest holds a version field",
-            Error::VersionsDiffer => "the version fields do not all hold one version",
-            Error::InvalidVersion => "the version is not a SemVer 2.0 version",
-            Error::UnreadableManifest { path } => {
-                return write!(
-                    f,
-                    "the manifest {path} cannot be read unambiguously (missing, not a regular file, over 1 MiB, not UTF-8 or malformed)"
-                )
-            }
-        })
+        match self {
+            Error::NotDeclared => f.write_str("the spec declares no such gate"),
+            Error::MissingPath => f.write_str("a declared path does not exist in this tree"),
+            Error::EmptyListing => f.write_str("the declared paths list nothing"),
+            Error::Malformed => f.write_str("the tree listing is malformed"),
+            Error::Git => f.write_str("git failed"),
+            Error::NoVersionField => f.write_str("no manifest holds a version field"),
+            Error::VersionsDiffer => f.write_str("the version fields do not all hold one version"),
+            Error::InvalidVersion => f.write_str("the version is not a SemVer 2.0 version"),
+            Error::UnreadableManifest { path } => write!(
+                f,
+                "the manifest {path} cannot be read unambiguously: it must be a regular UTF-8 file of at most 1 MiB, well formed"
+            ),
+        }
     }
 }
 

@@ -121,6 +121,14 @@ fn push_reason(trail: &mut Vec<String>, reason: String) {
     }
 }
 
+/// Record a reason the trail does not hold yet: a block with two routes writes
+/// two lines, so a second block alike would repeat them out of step.
+fn push_new_reason(trail: &mut Vec<String>, reason: String) {
+    if !trail.contains(&reason) {
+        trail.push(reason);
+    }
+}
+
 /// A lock a killed git left on a MIRROR fails every later update of it; say
 /// so, with the command, rather than lose coverage in silence.
 fn lock_reason(root: &Path, notes_ref: &str) -> Option<String> {
@@ -529,7 +537,7 @@ impl Judge<'_> {
                 self.version_used |= !by_version.is_empty();
                 for (route, gates) in routes {
                     let line = route.covered_line(&signer, ran_on, &gates.join(" "));
-                    push_reason(&mut self.trail, line);
+                    push_new_reason(&mut self.trail, line);
                 }
                 continue;
             }
@@ -553,7 +561,7 @@ impl Judge<'_> {
                     reason.push_str("; accepted anywhere: ");
                     reason.push_str(&accepted.join(" "));
                 }
-                push_reason(&mut self.trail, reason);
+                push_new_reason(&mut self.trail, reason);
             }
         }
         Lookup::Found

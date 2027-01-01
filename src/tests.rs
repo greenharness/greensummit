@@ -949,6 +949,20 @@ fn a_tree_git_cannot_list_has_no_known_spec() {
     let _ = std::fs::remove_dir_all(&repo);
 }
 
+/// What `git <args>` prints in `dir`, with a fixed identity and no host config.
+fn git_in(dir: &std::path::Path, args: &[&str]) -> String {
+    let out = std::process::Command::new("git")
+        .current_dir(dir)
+        .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+        .args(args)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?}");
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
 /// A repository whose one commit tracks `files`, and that commit's tree.
 fn committed(name: &str, files: &[(&str, &str)]) -> (std::path::PathBuf, String) {
     let d = std::env::temp_dir().join(format!("greensummit-cov-{name}-{}", std::process::id()));
@@ -959,18 +973,7 @@ fn committed(name: &str, files: &[(&str, &str)]) -> (std::path::PathBuf, String)
         std::fs::write(p, body).unwrap();
     }
     std::fs::create_dir_all(&d).unwrap();
-    let git = |args: &[&str]| {
-        let out = std::process::Command::new("git")
-            .current_dir(&d)
-            .args(["-c", "user.name=t", "-c", "user.email=t@t"])
-            .args(args)
-            .env("GIT_CONFIG_GLOBAL", "/dev/null")
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .output()
-            .unwrap();
-        assert!(out.status.success(), "git {args:?}");
-        String::from_utf8_lossy(&out.stdout).trim().to_string()
-    };
+    let git = |args: &[&str]| git_in(&d, args);
     git(&["init", "-q", "--template="]);
     git(&["add", "-A"]);
     git(&["commit", "-qm", "fixture"]);
@@ -1243,18 +1246,7 @@ fn a_symlinked_or_non_utf8_manifest_below_the_root_is_named() {
         } else {
             std::fs::write(&bad, [0xff, 0xfe]).unwrap();
         }
-        let git = |args: &[&str]| {
-            let out = std::process::Command::new("git")
-                .current_dir(&repo)
-                .args(["-c", "user.name=t", "-c", "user.email=t@t"])
-                .args(args)
-                .env("GIT_CONFIG_GLOBAL", "/dev/null")
-                .env("GIT_CONFIG_NOSYSTEM", "1")
-                .output()
-                .unwrap();
-            assert!(out.status.success(), "git {args:?}");
-            String::from_utf8_lossy(&out.stdout).trim().to_string()
-        };
+        let git = |args: &[&str]| git_in(&repo, args);
         git(&["add", "-A"]);
         git(&["commit", "-qm", "bad manifest"]);
         let spec = parse_spec(VSPEC.as_bytes()).unwrap();
