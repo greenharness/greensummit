@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.2.0
+
 - **`reuse` compares tool versions.** A new optional input `tools` (`--tools`),
   one `name=version` a line, is written by `record` as a `tools=` field of the
   notice and must be equal on the `reuse` side, else `ran: run <id> recorded
