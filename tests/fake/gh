@@ -1,13 +1,28 @@
 #!/usr/bin/env bash
-# A gh that answers `gh api <path>` from files, for tests/reuse.sh. The answer
-# for a path is $GREENSUMMIT_FAKE_GH/<path without its query, "/" as "_">;
-# a path with no file, or GREENSUMMIT_FAKE_GH_FAIL set, is a failed read.
+# A gh that answers `gh api [--paginate] [--slurp] <path>` from files, for
+# tests/reuse.sh. The answer for a path is
+# $GREENSUMMIT_FAKE_GH/<path without its query, "/" as "_">, and its second page,
+# if any, the same name with .p2. As the real one does, it wraps the pages in
+# one array only when given both flags; else it answers page one alone. A page
+# holding FAIL, a path with no file, or GREENSUMMIT_FAKE_GH_FAIL set, is a
+# failed read. A file named with .raw is the whole answer, as it stands.
 set -u
 [ "${1:-}" = api ] || { echo "fake gh: unsupported command ${1:-}" >&2; exit 1; }
+shift
 [ -z "${GREENSUMMIT_FAKE_GH_FAIL:-}" ] || { echo "fake gh: HTTP 500" >&2; exit 1; }
-path=${2:?}
+paginate=; slurp=; path=
+for arg in "$@"; do
+    case $arg in --paginate) paginate=1 ;; --slurp) slurp=1 ;; *) path=$arg ;; esac
+done
 [ -z "${GREENSUMMIT_FAKE_GH_LOG:-}" ] || printf '%s\n' "$path" >> "$GREENSUMMIT_FAKE_GH_LOG"
 path=${path%%\?*}
 file=${GREENSUMMIT_FAKE_GH:?}/${path//\//_}
+if [ -n "$paginate$slurp" ] && [ -f "$file.raw" ]; then cat "$file.raw"; exit 0; fi
 [ -f "$file" ] || { echo "fake gh: HTTP 404 $path" >&2; exit 1; }
-cat "$file"
+if [ -z "$paginate" ] || [ -z "$slurp" ]; then cat "$file"; exit 0; fi
+printf '['; cat "$file"
+if [ -f "$file.p2" ]; then
+    ! grep -qx FAIL "$file.p2" || { echo "fake gh: HTTP 502 on page 2" >&2; exit 1; }
+    printf ','; cat "$file.p2"
+fi
+printf ']\n'

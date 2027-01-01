@@ -1,0 +1,28 @@
+[
+  [
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/greenharness/greengate/blob/6c43493ddbc07093690a62c8ac1348bec539c9d4/.github",
+      "start_line": 53,
+      "start_column": null,
+      "end_line": 53,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "greensummit-leg",
+      "message": "tree=d7ec1982dcccc0917c70670ccc8004bd74080357 platform=aarch64-macos gates=ci-load-macos:a1b8eb3896967ecd80a30fc7c14a990721a4538556e14f4e17471e37ecf8bd28",
+      "raw_details": ""
+    },
+    {
+      "path": ".github",
+      "blob_href": "https://github.com/greenharness/greengate/blob/6c43493ddbc07093690a62c8ac1348bec539c9d4/.github",
+      "start_line": 1,
+      "start_column": null,
+      "end_line": 1,
+      "end_column": null,
+      "annotation_level": "notice",
+      "title": "",
+      "message": "Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.",
+      "raw_details": ""
+    }
+  ]
+]

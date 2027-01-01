@@ -139,4 +139,88 @@ GREENSUMMIT_FAKE_GH_LOG=$LOG run_reuse > /dev/null
 if grep -q 'check_name=unit%20tests%20%28ubuntu%29' "$LOG"; then ok "the job name is URL-encoded"; else fail "the job name is URL-encoded" "$(cat "$LOG")"; fi
 JOB='test'
 
+echo "--- pages ---"
+ANN="repos/$REPO/check-runs/5/annotations"
+NOTICE="{\"title\":\"greensummit-leg\",\"message\":\"$GOOD_MSG\"}"
+NOISE=$(jq -nc '[range(100) | {title: "", message: "warning \(.)"}]')
+REUSED=$'gates=build test\nreused=true\nsummary=reused unit from run 777'
+MANY="$NO_GATES"$'\nsummary=ran: run 777 has more than one greensummit-leg annotation'
+world completed success github-actions -
+put "$ANN" "$NOISE"
+put "$ANN.p2" "[$NOTICE]"
+expect "the notice on page two, after 100 others" "$REUSED"
+put "$ANN" "$(printf '%s' "$NOISE" | jq -c --argjson n "$NOTICE" '.[:99] + [$n]')"
+expect "the notice on both pages" "$MANY"
+put "$ANN" "[$NOTICE]"
+put "$ANN.p2" FAIL
+expect "page two of the annotations unreadable" "$NO_GATES"$'\nsummary=ran: cannot read annotations of run 777'
+world completed success github-actions "$GOOD_MSG"
+RUNS="repos/$REPO/commits/$PRHEAD/check-runs"
+mv "$FAKE/$(printf '%s' "$RUNS" | tr / _)" "$FAKE/$(printf '%s' "$RUNS" | tr / _).p2"
+put "$RUNS" '{"check_runs":[]}'
+expect "the job's check run on page two" "$REUSED"
+put "$RUNS.p2" FAIL
+expect "page two of the check runs unreadable" "$NO_GATES"$'\nsummary=ran: cannot list check runs of '"$PRHEAD"
+
+echo "--- the count ---"
+UNREADABLE="$NO_GATES"$'\nsummary=ran: unreadable annotations of run 777'
+world completed success github-actions -
+put "$ANN.raw" "[[$NOTICE]]"$'\n'"[[$NOTICE]]"
+expect "two JSON documents" "$UNREADABLE"
+: > "$FAKE/$(printf '%s' "$ANN" | tr / _).raw"
+expect "an empty answer" "$UNREADABLE"
+put "$ANN.raw" '[[]]'
+expect "zero annotations" "$NO_GATES"$'\nsummary=ran: run 777 has no greensummit-leg annotation'
+
+echo "--- tools ---"
+TOOLS=$'rustc=1.89.0\nclippy=0.1.89'
+TOOLED="$GOOD_MSG tools=clippy:0.1.89,rustc:1.89.0"
+got=$(cd "$SRC" && bash "$REUSE" record --platform "$PLAT" --gates "$GATES" --tools "$TOOLS")
+if [ "$got" = "::notice title=greensummit-leg::$TOOLED" ]; then ok "record writes the tools, sorted"; else fail "record writes the tools, sorted" "$got"; fi
+refused() { # name tools needle
+    local err rc
+    err=$(cd "$SRC" && bash "$REUSE" record --platform "$PLAT" --gates "$GATES" --tools "$2" 2>&1 > /dev/null); rc=$?
+    case $rc:$err in 2:*"$3"*) ok "$1" ;; *) fail "$1" "exit $rc: $err" ;; esac
+}
+refused "record refuses an empty version" 'rustc=' "tool 'rustc=' is not NAME=VERSION"
+refused "record refuses a version with a blank" 'rustc=1.89.0 (abc)' 'is not NAME=VERSION'
+refused "record refuses a version with a comma" 'rustc=1,x:2' 'is not NAME=VERSION'
+refused "record refuses a version of 65 characters" "rustc=$(printf '%065d' 1)" 'is not NAME=VERSION'
+refused "record refuses a tool without a version" 'rustc' 'is not NAME=VERSION'
+refused "record refuses a tool named twice" $'rustc=1\nrustc=2' "tool 'rustc' is given twice"
+world completed success github-actions "$TOOLED"
+expect "the same tools, in another order" "$REUSED" --tools $'clippy=0.1.89\nrustc=1.89.0'
+expect "a changed version" "$NO_GATES"$'\nsummary=ran: run 777 recorded tools clippy:0.1.89,rustc:1.89.0, not clippy:0.1.89,rustc:1.90.0' --tools $'clippy=0.1.89\nrustc=1.90.0'
+expect "tools recorded, none given" "$NO_GATES"$'\nsummary=ran: run 777 recorded tools clippy:0.1.89,rustc:1.89.0, not none'
+expect "an empty version when reading runs the gates" "$NO_GATES"$'\nsummary=ran: tool '"'rustc=' is not NAME=VERSION" --tools 'rustc='
+world completed success github-actions "$GOOD_MSG"
+expect "tools given, none recorded" "$NO_GATES"$'\nsummary=ran: run 777 recorded tools none, not rustc:1.89.0' --tools 'rustc=1.89.0'
+for bad in 'tools=' 'tools=rustc' 'tools=rustc:' 'tools=rustc:1,' 'tools=rustc:1,clippy:1' 'tools=rustc:1,rustc:2' 'tools=rustc:1 tools=rustc:2' 'tools=rustc:1:2'; do
+    world completed success github-actions "$GOOD_MSG $bad"
+    expect "a malformed field: $bad" "$NO_GATES"$'\nsummary=ran: run 777 has a malformed greensummit-leg annotation' --tools 'rustc=1'
+done
+
+# What GitHub really returned for one leg (tests/fixtures/reuse-run/README.md).
+echo "--- a real run ---"
+REAL=$HERE/tests/fixtures/reuse-run
+shape() { # name file jq-test
+    if jq -e "$3" "$REAL/$2" > /dev/null; then ok "$1"; else fail "$1" "$2"; fi
+}
+shape "one page array of annotations, one notice by title, its message a record" annotations.json \
+    'type == "array" and (map(type) == ["array"]) and ([.[][] | select(.title == "greensummit-leg") | .message]
+     | length == 1 and (.[0] | test("^tree=[0-9a-f]{40} platform=aarch64-macos gates=ci-load-macos:[0-9a-f]{64}$")))'
+shape "details_url names the run" check-runs.json \
+    '[.[].check_runs[].details_url] == ["https://github.com/greenharness/greengate/actions/runs/50975245424/job/157370270855"]'
+shape "the run's path is the workflow file" run.json '.id == 50975245424 and .path == ".github/workflows/ci.yaml"'
+REPO=greenharness/greengate WF=.github/workflows/ci.yaml JOB='load (macos-latest)' PLAT=aarch64-macos
+FAKE=$WORK/fake.real; mkdir -p "$FAKE"
+REAL_HEAD=$(jq -r .head_sha "$REAL/run.json")
+put "repos/$REPO/commits/$COMMIT/pulls" "[{\"merged_at\":\"2026-12-22T05:05:00Z\",\"head\":{\"sha\":\"$REAL_HEAD\"}}]"
+put "repos/$REPO/commits/$REAL_HEAD/check-runs.raw" "$(cat "$REAL/check-runs.json")"
+put "repos/$REPO/actions/runs/50975245424" "$(cat "$REAL/run.json")"
+# The one edit: the recorded tree becomes this test's.
+put "repos/$REPO/check-runs/157370270855/annotations.raw" "$(sed "s/tree=[0-9a-f]*/tree=$TREE/" "$REAL/annotations.json")"
+expect "reuse.sh reads the real answers" $'gates=ci-load-macos\nreused=true\nsummary=reused unit from run 50975245424' \
+    --gates 'ci-load-macos=make test-load'
+
 summary

@@ -244,18 +244,22 @@ passed, on the same tree, in the merged pull request. GitHub only.
 
 ```yaml
 # the leg, last step (after every gate it names)
-- uses: greenharness/greensummit/reuse@v2
+- uses: greenharness/greensummit/reuse@v2.2.0
   with:
     mode: record
     gates: |
       build=cargo build
       test=cargo test
+    tools: |
+      rustc=${{ steps.versions.outputs.rustc }}
 # on the push to main
 - id: reuse
-  uses: greenharness/greensummit/reuse@v2
+  uses: greenharness/greensummit/reuse@v2.2.0
   with:
     workflow: .github/workflows/ci.yml
     job: test
+    tools: |
+      rustc=${{ steps.versions.outputs.rustc }}
     token: ${{ github.token }}
 ```
 
@@ -266,6 +270,14 @@ request's head, and outputs `gates` (space-separated), `reused` and `summary`
 (`reused <leg> from run <id>` or `ran: <reason>`). Any read it cannot make or
 match gives `reused=false` and empty `gates`: run the gates. The job needs
 `actions: read` and `checks: read`.
+
+`tools` (optional, 2.2.0 or later in both steps) adds the versions of the tools
+the gates run. A record is reused only when its tools equal the reader's; named
+on one side only, they differ. Take each version from one source, a pin in the
+tree or the lookup the leg installs from: a constant written only into `tools`
+says nothing about what ran. A version that is empty or not
+`[A-Za-z0-9][A-Za-z0-9._+-]*` fails `record` and makes `reuse` answer `ran:`.
+An older action, `@v2` included, ignores `tools` with only a warning.
 
 ## What is in here
 

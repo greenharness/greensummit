@@ -45,7 +45,7 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
       - id: shellcheck
         if: ${{ !contains(fromJSON(steps.attest.outputs.gates || '[]'), 'ci-shellcheck') }}
-        run: shellcheck verify.sh sign/sign.sh fetch.sh tests/*.sh tests/fault/git tests/fake/* scripts/*.sh
+        run: shellcheck verify.sh sign/sign.sh fetch.sh reuse/reuse.sh tests/*.sh tests/fault/git tests/fake/* scripts/*.sh
       # Never behind an attest skip: cheap, and a drift they catch would
       # otherwise ride on a fingerprint that does not name them.
       - name: every flag is in its --help
@@ -103,6 +103,37 @@ jobs:
       - name: fetch.sh
         if: ${{ matrix.suite == 'sign-test' }}
         run: make fetch-test
+        shell: bash
+      # Never skipped, for the same reason: no gate that runs this
+      # test has reuse/ among its inputs. /bin comes first so that macOS runs
+      # the script under its own bash 3.2.
+      - name: reuse.sh
+        if: ${{ matrix.suite == 'sign-test' && runner.os != 'Windows' }}
+        run: |
+          export PATH="/bin:$PATH"
+          bash --version | head -n 1
+          make reuse-test
+        shell: bash
+      # The action hands `tools` to the script: a version is recorded, and an
+      # empty one fails the record. Dropped on the way, both would succeed;
+      # misspelled, both would fail.
+      - if: ${{ matrix.suite == 'sign-test' && runner.os != 'Windows' }}
+        uses: ./reuse
+        with:
+          mode: record
+          gates: x=true
+          tools: x=1
+      - id: reuse_tools
+        if: ${{ matrix.suite == 'sign-test' && runner.os != 'Windows' }}
+        continue-on-error: true
+        uses: ./reuse
+        with:
+          mode: record
+          gates: x=true
+          tools: x=
+      - name: the reuse action forwards tools
+        if: ${{ matrix.suite == 'sign-test' && runner.os != 'Windows' }}
+        run: '[ "${{ steps.reuse_tools.outcome }}" = failure ]'
         shell: bash
       - uses: ./sign
         with:
