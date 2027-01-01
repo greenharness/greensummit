@@ -89,10 +89,10 @@ the `## Unreleased` entry marks it breaking, so the release picks the version
 knowingly.
 
 ## Phases
-- [ ] Phase 1 — trail and manifest error: `src/verify.rs`, `src/fingerprint.rs`,
+- [x] Phase 1 — trail and manifest error: `src/verify.rs`, `src/fingerprint.rs`,
   `src/tests.rs`, `tests/version.rs`, `verify.sh`, `tests/conformance.sh`
-- [ ] Phase 2 — the record's edges: `reuse/reuse.sh`, `tests/reuse.sh`
-- [ ] Phase 3 — docs: `SPEC.md`, `CHANGELOG.md`
+- [x] Phase 2 — the record's edges: `reuse/reuse.sh`, `tests/reuse.sh`
+- [x] Phase 3 — docs: `SPEC.md`, `CHANGELOG.md`
 
 ## Decision log
 - 2027-01-01 — the variant carries the path, rather than a second variant
@@ -103,6 +103,13 @@ knowingly.
   (ADR-0080)).
 - 2027-01-01 — f524 (#17) edits other lines of `reuse/reuse.sh` and the same
   changelog section; whichever merges second rebases.
+- 2027-01-01 — the manifest message became `the manifest <path> cannot be read
+  unambiguously: it must be a regular UTF-8 file of at most 1 MiB, well formed`,
+  after the code review: the trail already wraps it in parentheses.
+- 2027-01-01 — a per-route line the trail already holds is not written again,
+  because two mixed blocks alike would otherwise alternate (code review).
+- 2027-01-01 — the vendored fleet pack is refreshed on this branch, as the
+  worktree-task start asks; no phase names it.
 
 ## Verification
 - Phase 1: the negative assertions in `tests/version.rs` match `by version form` (no parentheses), since the old literal can no longer occur.
@@ -128,24 +135,30 @@ knowingly.
 - All: `make check` exits 0; a real repository driven by hand through
   `greensummit` shows the two lines.
 
+Observed on 2027-01-01, on the tree rebased on 2.2.0 (#18, #19):
+
+| input | expected | actual |
+|---|---|---|
+| `make check` | exit 0 | exit 0; conformance 257 (binary) and 249 (`verify.sh`) passed, reuse 60, no failure |
+| scratch repository, `greensummit sign` of `lint test`, version bump, `greensummit explain` | one line per route | `(by input fingerprint: lint)` then `(by version form: test)`; stdout `lint test` |
+| the same, `--platform aarch64-macos --anywhere lint` | `lint` alone, no key line | `accepted anywhere: lint` on the fingerprint line only; no `, key `; stdout `lint` |
+| the same, `--anywhere test` | `test` alone, key line | `accepted anywhere: test` on the version-form line only; key line present |
+| the same, with a malformed `fixtures/bad/Cargo.toml` | the file is named | `no version form here (the manifest fixtures/bad/Cargo.toml cannot be read unambiguously: …)`; `lint` still covered |
+| `reuse.sh` against the fake forge, `gates=build:<sha>,` | the gates run | `reused=false`, malformed annotation |
+| `reuse.sh`, 64- and 65-character names | kept; refused | 64 read back; 65 exits 2 naming `64 characters`, and is malformed when forged |
+| dedup test with the guard reverted | fails | fails |
+
+## Implementation review
+
+- implementation-review (opus), round 1: approve-with-changes; results recorded, `{ path, .. }` in the changelog, pack bump logged; 146k, 70 s.
+- backend, lang:rust, unix, tui (sonnet), round 1: approve-with-changes; repeated lines, duplicate test helper, `Display` shape and message wording all fixed.
+
 ## Outcome
 
-## Handoff
-
-2027-01-01, held after the implementation commit.
-
-- All three phases and the carried review items are in the `feat(verify)`
-  commit. relais run `run-663f9a02c34d4-b1c5` ended `cancelled` (the worker's
-  20 min wall, on a loaded host); its own successor `run-663f9e7fb5d1c-f628`
-  verified the same patch with `make check`, reviewed it with no finding and
-  ended `accepted`. The ticket is held because the first run was not accepted.
-- After that, the branch was rebased on main with f524 (#17). Only the pack and
-  `CHANGELOG.md` conflicted. On the rebased tree `make reuse-test lint` passes;
-  the full `make check` was not repeated by hand.
-- Next: rebase once `chore/release-2.2.0` (#18) merges, keeping this entry under
-  `## Unreleased` and not under 2.2.0; do the three by-hand checks of
-  Verification; run worktree-task F4b (implementation-review, backend,
-  lang:rust, unix, tui); close the plan; open the pull request and merge on
-  green; then close the ticket in decisions.
+All three phases are implemented and verified; nothing planned was left out.
+relais run `run-663f9a02c34d4-b1c5` ended `cancelled` at the worker's 20 min
+wall, and its own successor `run-663f9e7fb5d1c-f628` was `accepted` on the same
+patch. The ticket is held on that state: what is left is to open the pull
+request, merge it on green, and close the ticket in decisions.
 
 <!-- panel: repos=greensummit adds=contract reviewers=architect,backend,lang:rust,po,tui,unix body-sha=4d65283556ef -->
