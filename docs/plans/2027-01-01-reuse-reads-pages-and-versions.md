@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/f524-greensummit-reuse-pagination
 repos: [greensummit]
 ticket: decisions:follow-ups/f524-greensummit-reuse-pagination
@@ -115,7 +115,7 @@ ran, and the notice the field joins is already this action's own.
   `mode: record` and `tools: "x="` must fail, which proves the action forwards
   `tools`; `reuse/reuse.sh` in shellcheck), `.github/greensummit-inputs` (`reuse` in the
   `ci-shellcheck` line)
-- [ ] Phase 4 — release 2.2.0, its own `chore/release-2.2.0` pull request:
+- [x] Phase 4 — release 2.2.0, its own `chore/release-2.2.0` pull request:
   `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`; then `prepare-release.yaml` on
   that branch, its artifact committed as `RELEASE`; merge; tag `v2.2.0` on the
   merge commit
@@ -163,7 +163,10 @@ ran, and the notice the field joins is already this action's own.
 | shellcheck on every script | exit 0 | exit 0 |
 | `make check` (lint, tests, conformance, compat, sign, fetch, reuse) | exit 0 | exit 0; the review fix after it (one message, CI steps) re-ran shellcheck and `make reuse-test` |
 
-The release check (`gh release view v2.2.0`) belongs to Phase 4's pull request.
+Phase 4: #18 merged as `b44333a`, tag `v2.2.0` on it. Release run 53087102901
+passed; the release is published with 7 assets, the
+`x86_64-apple-darwin` archive's digest is `RELEASE`'s, and `reuse/action.yml` at the tag has `tools`.
+
 Also on this branch, generated and in no phase: the fleet pack refresh
 (`.adr/packs/decisions.pack`) and the `AGENTS.md` block.
 
@@ -183,6 +186,6 @@ Also on this branch, generated and in no phase: the fleet pack refresh
 - unix (sonnet): approve-with-changes, then approve; error text fixed. 71k, 43 s.
 - platform (sonnet): approve-with-changes, then approve; positive control added. 83k, 57 s.
 
-Next: Phase 4, the 2.2.0 release, in its own pull request.
+Phase 4's two release commits (version, digests) carried no plan and had no review.
 
 <!-- panel: repos=greensummit adds=contract reviewers=architect,backend,lang:rust,platform,po,tui,unix body-sha=a22cf0b5d063 -->
