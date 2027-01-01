@@ -130,4 +130,22 @@ knowingly.
 
 ## Outcome
 
+## Handoff
+
+2027-01-01, held after the implementation commit.
+
+- All three phases and the carried review items are in the `feat(verify)`
+  commit. relais run `run-663f9a02c34d4-b1c5` ended `cancelled` (the worker's
+  20 min wall, on a loaded host); its own successor `run-663f9e7fb5d1c-f628`
+  verified the same patch with `make check`, reviewed it with no finding and
+  ended `accepted`. The ticket is held because the first run was not accepted.
+- After that, the branch was rebased on main with f524 (#17). Only the pack and
+  `CHANGELOG.md` conflicted. On the rebased tree `make reuse-test lint` passes;
+  the full `make check` was not repeated by hand.
+- Next: rebase once `chore/release-2.2.0` (#18) merges, keeping this entry under
+  `## Unreleased` and not under 2.2.0; do the three by-hand checks of
+  Verification; run worktree-task F4b (implementation-review, backend,
+  lang:rust, unix, tui); close the plan; open the pull request and merge on
+  green; then close the ticket in decisions.
+
 <!-- panel: repos=greensummit adds=contract reviewers=architect,backend,lang:rust,po,tui,unix body-sha=4d65283556ef -->
