@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **`reuse` compares tool versions.** A new optional input `tools` (`--tools`),
+  one `name=version` a line, is written by `record` as a `tools=` field of the
+  notice and must be equal on the `reuse` side, else `ran: run <id> recorded
+  tools <a>, not <b>`. Without it a record is byte for byte 2.1.0's. A 2.1.0
+  reader ignores the field, so move both steps together.
+- **`reuse` reads every page** of a job's annotations and of the check runs, so
+  a notice past the first hundred is found, and a second one is refused. It
+  needs `gh` 2.48 or later (`--slurp`); an older one answers `ran:`.
+- **`reuse` says `unreadable annotations`**, not `no annotation`, when the
+  answer of `gh` is not one JSON document.
+
 ## 2.1.0
 
 - **The reuse sub-action** (`reuse/`, `greenharness/greensummit/reuse`). Mode

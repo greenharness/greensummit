@@ -3,11 +3,14 @@
 #
 #   reuse.sh record --platform P --gates "NAME=COMMAND
 #                                          NAME=COMMAND"
+#                   [--tools "NAME=VERSION ..."]
 #   reuse.sh reuse  --repo OWNER/REPO --workflow PATH --job NAME --platform P
-#                   [--leg NAME] [--gates "NAME=COMMAND ..."] [--sha REV]
+#                   [--leg NAME] [--gates "NAME=COMMAND ..."]
+#                   [--tools "NAME=VERSION ..."] [--sha REV]
 #
 # record  prints one workflow-command notice on stdout, the leg's last step:
 #           ::notice title=greensummit-leg::tree=<T> platform=<p> gates=<name>:<cmd-sha256>[,...]
+#         and, with --tools, ` tools=<name>:<version>[,...]`, sorted by name.
 #         T is `git rev-parse HEAD^{tree}`. A notice is an annotation of the
 #         job's check run, which only the forge's own CI app creates.
 # reuse   reads that notice back, through `gh api`, from the newest completed
@@ -19,9 +22,14 @@
 #         read it cannot make or match is reused=false, empty gates and
 #         `ran: <reason>`, and the exit status is still 0: the caller runs
 #         the gates. With --gates, only a recorded gate whose command hash
-#         equals the command given here is kept.
+#         equals the command given here is kept. The recorded tools must equal
+#         --tools, name for name and version for version; given on one side
+#         only, they differ. Both lists are read to their last page.
 #
-# Exit: 0 answered, 1 record could not read HEAD, 2 invalid invocation. GH_TOKEN / GITHUB_TOKEN reach `gh`.
+# Exit: 0 answered, 1 record could not read HEAD, 2 invalid invocation. One
+# exception: a bad --tools value is 2 for `record`, but `ran:` and 0 for
+# `reuse`. Versions are looked up as the job runs, so an empty one is a lookup
+# that failed, and the gates must still run. GH_TOKEN / GITHUB_TOKEN reach `gh`.
 set -u
 set -f # annotation text is split on blanks and commas below, never globbed
 
@@ -46,10 +54,10 @@ detect_platform() {
 [ $# -ge 1 ] || usage
 mode=$1
 shift
-leg=; repo=; workflow=; job=; platform=; gates=; sha=HEAD
+leg=; repo=; workflow=; job=; platform=; gates=; tools=; sha=HEAD
 while [ $# -gt 0 ]; do
     case $1 in
-        --leg|--repo|--workflow|--job|--platform|--gates|--sha)
+        --leg|--repo|--workflow|--job|--platform|--gates|--tools|--sha)
             [ $# -ge 2 ] || { echo "reuse.sh: $1 needs a value" >&2; exit 2; } ;;
     esac
     case $1 in
@@ -59,6 +67,7 @@ while [ $# -gt 0 ]; do
         --job)      job=${2-};      shift 2 || exit 2 ;;
         --platform) platform=${2-}; shift 2 || exit 2 ;;
         --gates)    gates=${2-};    shift 2 || exit 2 ;;
+        --tools)    tools=${2-};    shift 2 || exit 2 ;;
         --sha)      sha=${2-};      shift 2 || exit 2 ;;
         *) echo "reuse.sh: unknown flag $1" >&2; usage ;;
     esac
@@ -84,11 +93,33 @@ gate_pairs() { # gates-text
     printf '%s' "$out"
 }
 
+# NAME=VERSION lines to sorted name:version pairs, comma-joined, in $tool_list;
+# or the reason they are refused in $tool_error, and 1.
+tool_pairs() { # tools-text
+    local line name version out='' twice
+    tool_list=; tool_error=
+    while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        tool_error="tool '$line' is not NAME=VERSION"
+        case $line in *=*) name=${line%%=*}; version=${line#*=} ;; *) return 1 ;; esac
+        case $name in [!A-Za-z0-9]* | *[!A-Za-z0-9._-]* | '') return 1 ;; esac
+        case $version in [!A-Za-z0-9]* | *[!A-Za-z0-9._+-]* | '') return 1 ;; esac
+        [ "${#name}" -le 64 ] && [ "${#version}" -le 64 ] || return 1
+        out="$out$name:$version"$'\n'
+    done <<< "$1"
+    tool_error=
+    out=$(printf '%s' "$out" | LC_ALL=C sort)
+    twice=$(printf '%s\n' "$out" | cut -d: -f1 | uniq -d | head -n 1)
+    [ -z "$twice" ] || { tool_error="tool '$twice' is given twice"; return 1; }
+    tool_list=${out//$'\n'/,}
+}
+
 case $mode in
 record)
     pairs=$(gate_pairs "$gates") || exit 2
+    tool_pairs "$tools" || { echo "reuse.sh: $tool_error, as rustc=1.89.0; check the step that looks the version up" >&2; exit 2; }
     tree=$(git rev-parse 'HEAD^{tree}') || { echo "reuse.sh: no tree at HEAD" >&2; exit 1; }
-    printf '::notice title=%s::tree=%s platform=%s gates=%s\n' "$TITLE" "$tree" "$platform" "$pairs"
+    printf '::notice title=%s::tree=%s platform=%s gates=%s%s\n' "$TITLE" "$tree" "$platform" "$pairs" "${tool_list:+ tools=$tool_list}"
     exit 0
     ;;
 reuse) ;;
@@ -107,6 +138,9 @@ ran() { # reason
     exit 0
 }
 
+tool_pairs "$tools" || ran "$tool_error"
+want_tools=$tool_list
+
 command -v gh > /dev/null 2>&1 || ran "gh is not installed"
 command -v jq > /dev/null 2>&1 || ran "jq is not installed"
 
@@ -114,6 +148,8 @@ tree=$(git rev-parse 'HEAD^{tree}' 2> /dev/null) || ran "no tree at HEAD"
 rev=$(git rev-parse "$sha" 2> /dev/null) || ran "cannot resolve $sha"
 
 get() { gh api "$1"; } # path; stdout is JSON, status says whether it could be read; gh says why on stderr
+# A list read to its last page: one JSON array of pages, and a failed page is a failed read.
+get_pages() { gh api --paginate --slurp "$1"; }
 
 pulls=$(get "repos/$repo/commits/$rev/pulls") || ran "cannot list pull requests of $rev"
 head=$(printf '%s' "$pulls" | jq -r '[.[] | select(.merged_at != null)] | first | .head.sha // empty' 2> /dev/null) \
@@ -121,11 +157,11 @@ head=$(printf '%s' "$pulls" | jq -r '[.[] | select(.merged_at != null)] | first 
 [ -n "$head" ] || ran "no merged pull request for $rev"
 
 job_q=$(jq -rn --arg j "$job" '$j|@uri' 2> /dev/null) || ran "cannot encode the job name"
-runs=$(get "repos/$repo/commits/$head/check-runs?check_name=$job_q&filter=all&per_page=100") \
+runs=$(get_pages "repos/$repo/commits/$head/check-runs?check_name=$job_q&filter=all&per_page=100") \
     || ran "cannot list check runs of $head"
 # Newest first, completed ones only: a run still going has no answer yet.
 candidates=$(printf '%s' "$runs" | jq -r '
-    [.check_runs[] | select(.name == $job and .status == "completed")]
+    [.[].check_runs[] | select(.name == $job and .status == "completed")]
     | sort_by(.completed_at) | reverse | .[]
     | [.id, (.conclusion // "-"), (.app.slug // "-"), (.details_url // "-")] | @tsv' --arg job "$job" 2> /dev/null) \
     || ran "unreadable check runs of $head"
@@ -147,19 +183,37 @@ IFS=$'\t' read -r id conclusion app run_id <<< "$chosen"
 [ "$conclusion" = success ] || ran "run $run_id concluded $conclusion"
 [ "$app" = "$APP" ] || ran "run $run_id belongs to app '$app', not $APP"
 
-notes=$(get "repos/$repo/check-runs/$id/annotations?per_page=100") || ran "cannot read annotations of run $run_id"
-count=$(printf '%s' "$notes" | jq -r --arg t "$TITLE" '[.[] | select(.title == $t)] | length' 2> /dev/null) \
+notes=$(get_pages "repos/$repo/check-runs/$id/annotations?per_page=100") || ran "cannot read annotations of run $run_id"
+count=$(printf '%s' "$notes" | jq -r --arg t "$TITLE" '[.[][] | select(.title == $t)] | length' 2> /dev/null) \
     || ran "unreadable annotations of run $run_id"
-[ "$count" -ge 1 ] 2> /dev/null || ran "run $run_id has no $TITLE annotation"
+# Several JSON documents give several counts, and no document gives none.
+case $count in '' | *[!0-9]*) ran "unreadable annotations of run $run_id" ;; esac
+[ "$count" -ge 1 ] || ran "run $run_id has no $TITLE annotation"
 # A notice any other step of the job echoed would pass for the leg's own: more than one, empty or not, is refused.
 [ "$count" -eq 1 ] || ran "run $run_id has more than one $TITLE annotation"
-messages=$(printf '%s' "$notes" | jq -r --arg t "$TITLE" '.[] | select(.title == $t) | .message | gsub("\n"; " ")' 2> /dev/null) \
+messages=$(printf '%s' "$notes" | jq -r --arg t "$TITLE" '.[][] | select(.title == $t) | .message | gsub("\n"; " ")' 2> /dev/null) \
     || ran "unreadable annotations of run $run_id"
 
 field() { # message key
     local w
     for w in $1; do case $w in "$2="*) printf '%s' "${w#*=}"; return 0 ;; esac; done
     return 1
+}
+
+# The recorded tools in $n_tools, empty when the message names none; 1 when they
+# are not exactly what `record` writes (repeated, unsorted, empty, a bad name).
+read_tools() { # message
+    local w pair lines='' seen=''
+    n_tools=
+    for w in $1; do
+        case $w in tools=*) [ -z "$seen" ] || return 1; seen=1; n_tools=${w#tools=} ;; esac
+    done
+    [ -n "$seen" ] || return 0
+    [ -n "$n_tools" ] || return 1
+    while IFS= read -r pair; do
+        lines="$lines${pair%%:*}=${pair#*:}"$'\n'
+    done <<< "${n_tools//,/$'\n'}"
+    tool_pairs "$lines" && [ "$tool_list" = "$n_tools" ]
 }
 
 recorded=''
@@ -188,9 +242,11 @@ while IFS= read -r message; do
     done
     IFS=$old_ifs
     [ -n "$ok_gates" ] || { malformed=1; continue; }
+    read_tools "$message" || { malformed=1; continue; }
     [ -n "$n_gates" ] || { empty=1; continue; }
     if [ "$n_tree" != "$tree" ]; then other="tree"; continue; fi
     if [ "$n_platform" != "$platform" ]; then other="platform"; continue; fi
+    if [ "$n_tools" != "$want_tools" ]; then other="tools"; continue; fi
     recorded=$n_gates
     break
 done <<< "$messages"
@@ -199,6 +255,7 @@ if [ -z "$recorded" ]; then
     [ -z "$malformed" ] || ran "run $run_id has a malformed $TITLE annotation"
     [ -z "$empty" ] || ran "run $run_id recorded no gate"
     [ "$other" = platform ] && ran "run $run_id recorded another platform than $platform"
+    [ "$other" = tools ] && ran "run $run_id recorded tools ${n_tools:-none}, not ${want_tools:-none}"
     ran "run $run_id recorded another tree than $tree"
 fi
 

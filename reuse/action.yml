@@ -11,7 +11,8 @@
 # or match is `reused=false` with empty `gates`, and the step still succeeds:
 # the leg runs its gates. GitHub only: a check run has no Forgejo equivalent.
 #
-# `uses: greenharness/greensummit/reuse@v2`.
+# `uses: greenharness/greensummit/reuse@v2.2.0`; `tools` needs 2.2.0 or later in
+# both steps, since an older action only warns about the input and compares nothing.
 name: greensummit-reuse
 description: Record the gates a leg passed on this tree, or reuse a merged pull request's record of them
 branding:
@@ -49,6 +50,15 @@ inputs:
       Empty for `reuse` keeps every recorded gate.
     required: false
     default: ""
+  tools:
+    description: >-
+      One `name=version` per line, the tools the leg's gates run, for both
+      modes. A record is reused only if its tools equal these, so give the
+      same names to both steps and take each version from one source: the pin,
+      or the lookup the leg installs from. Empty compares nothing, unless the
+      record names tools.
+    required: false
+    default: ""
   token:
     description: A token that can read checks and pull requests; the workflow's own, not a secret.
     required: false
@@ -77,6 +87,7 @@ runs:
         GREENSUMMIT_JOB: ${{ inputs.job }}
         GREENSUMMIT_PLATFORM: ${{ inputs.platform }}
         GREENSUMMIT_GATES: ${{ inputs.gates }}
+        GREENSUMMIT_TOOLS: ${{ inputs.tools }}
         GH_TOKEN: ${{ inputs.token }}
         GREENSUMMIT_REPO: ${{ github.repository }}
       run: |
@@ -87,6 +98,7 @@ runs:
         if [ -n "$GREENSUMMIT_LEG" ];      then set -- "$@" --leg      "$GREENSUMMIT_LEG";      fi
         if [ -n "$GREENSUMMIT_PLATFORM" ]; then set -- "$@" --platform "$GREENSUMMIT_PLATFORM"; fi
         if [ -n "$GREENSUMMIT_GATES" ];    then set -- "$@" --gates    "$GREENSUMMIT_GATES";    fi
+        if [ -n "$GREENSUMMIT_TOOLS" ];    then set -- "$@" --tools    "$GREENSUMMIT_TOOLS";    fi
         case $GREENSUMMIT_MODE in
           record)
             bash "$GITHUB_ACTION_PATH/reuse.sh" record "$@"
