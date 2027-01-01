@@ -1,0 +1,15 @@
+greengate-provenance-v1
+commit e0e51051524d18c5522763d61654ac1ef6fdb61a
+tree 509973c674b33a2cbd5f1309b69b2b0d3cc682cc
+canon d41dcef699bd32cd4ec5465306cb896d4a91fea1
+plan docs/plans/2027-01-01-reuse-reads-pages-and-versions.md 7cb54edc8b62da443fb045d6163ba0828a53032085fc794d87885f94a2220b75
+review reviewed 24a0f4608c4258b0e1c6d8b79fede28fa59f9ff51cb3cf0ac580e993703c9a19
+preview not-required
+producer greenbelay 6.40.0
+
+-----BEGIN SSH SIGNATURE-----
+U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAg7UOvJ8myo4dhW907VFty7T/bUV
+RFQerK+MWJ4bjChwcAAAAUZ3JlZW5nYXRlLXByb3ZlbmFuY2UAAAAAAAAABnNoYTUxMgAA
+AFMAAAALc3NoLWVkMjU1MTkAAABA5nGrClBQmXKHQJcsMIxpZKZTMLfQTUULmed/DyNUR8
+MOYkyet1QLnc3Tial1D9hyMiyZxdqaah6Kvj+SIUV7Cg==
+-----END SSH SIGNATURE-----
