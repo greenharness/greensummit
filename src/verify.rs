@@ -121,11 +121,13 @@ fn push_reason(trail: &mut Vec<String>, reason: String) {
     }
 }
 
-/// Record a reason the trail does not hold yet: a block with two routes writes
-/// two lines, so a second block alike would repeat them out of step.
-fn push_new_reason(trail: &mut Vec<String>, reason: String) {
-    if !trail.contains(&reason) {
-        trail.push(reason);
+/// Record the line of `route`. A block covered gate by gate can write two
+/// lines, so a second block alike would repeat them out of step: those are
+/// recorded only when the trail does not hold them yet.
+fn push_route_reason(trail: &mut Vec<String>, route: Route, reason: String) {
+    let by_gate = matches!(route, Route::InputFingerprint | Route::VersionForm);
+    if !(by_gate && trail.contains(&reason)) {
+        push_reason(trail, reason);
     }
 }
 
@@ -537,7 +539,7 @@ impl Judge<'_> {
                 self.version_used |= !by_version.is_empty();
                 for (route, gates) in routes {
                     let line = route.covered_line(&signer, ran_on, &gates.join(" "));
-                    push_new_reason(&mut self.trail, line);
+                    push_route_reason(&mut self.trail, route, line);
                 }
                 continue;
             }
@@ -561,7 +563,7 @@ impl Judge<'_> {
                     reason.push_str("; accepted anywhere: ");
                     reason.push_str(&accepted.join(" "));
                 }
-                push_new_reason(&mut self.trail, reason);
+                push_route_reason(&mut self.trail, route, reason);
             }
         }
         Lookup::Found

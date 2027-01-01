@@ -50,7 +50,7 @@ impl std::fmt::Display for Error {
             Error::InvalidVersion => f.write_str("the version is not a SemVer 2.0 version"),
             Error::UnreadableManifest { path } => write!(
                 f,
-                "the manifest {path} cannot be read unambiguously: it must be a regular UTF-8 file of at most 1 MiB, well formed"
+                "the manifest {path} cannot be read unambiguously: it must exist as a regular UTF-8 file of at most 1 MiB, well formed"
             ),
         }
     }
