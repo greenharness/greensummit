@@ -101,15 +101,15 @@ ran, and the notice the field joins is already this action's own.
   here, or the new tests protect nothing.
 
 ## Phases
-- [ ] Phase 1 — pages, count guard, tools, and their tests: `reuse/reuse.sh`,
+- [x] Phase 1 — pages, count guard, tools, and their tests: `reuse/reuse.sh`,
   `reuse/action.yml`, `tests/reuse.sh`, `tests/fake/gh`, `README.md`,
   `CHANGELOG.md`
-- [ ] Phase 2 — the real fixture: `tests/fixtures/reuse-run/check-runs.json`,
+- [x] Phase 2 — the real fixture: `tests/fixtures/reuse-run/check-runs.json`,
   `tests/fixtures/reuse-run/run.json`, `tests/fixtures/reuse-run/annotations.json`,
   `tests/fixtures/reuse-run/README.md` (greengate run 50975245424, job
   `load (macos-latest)`, and the commands that recorded it), read by
   `tests/reuse.sh`
-- [ ] Phase 3 — CI runs them: `.github/workflows/ci.yaml` (`make reuse-test` in
+- [x] Phase 3 — CI runs them: `.github/workflows/ci.yaml` (`make reuse-test` in
   the Linux and macOS `sign-test` legs, never skipped, like `fetch.sh`, with
   `/bin` first on PATH on macOS; there too, a `uses: ./reuse` step with
   `mode: record` and `tools: "x="` must fail, which proves the action forwards
@@ -149,5 +149,30 @@ ran, and the notice the field joins is already this action's own.
 - `make lint` and `make check` exit 0.
 - After the release: `gh release view v2.2.0` shows it published, and
   `reuse/action.yml` at the tag has `tools`.
+
+## Results (phases 1 to 3, 2027-01-01)
+
+| check | expected | observed |
+|---|---|---|
+| `make reuse-test`, bash 5.3 and `PATH=/bin:$PATH` (3.2) | every case passes | 56 passed, 0 failed, both |
+| the same tests on the 2.1.0 `reuse.sh` | page-two, two-documents and tools cases fail | 28 passed, 28 failed, those among them |
+| `get_pages` without `--paginate`, then without `--slurp` | the suite fails | it fails both times |
+| real `gh`, greengate `1f3e602` (#817), job `load (macos-latest)` | `reused=true`, `ci-load-macos` | `reused load (macos-latest) from run 50975245424` |
+| the same with `--tools ruff=0.9.1` | refused, naming both | `ran: run 50975245424 recorded tools none, not ruff:0.9.1` |
+| real `gh`, `per_page=1`, the fixture's two annotations | two pages | `[[1],[1]]` |
+| shellcheck on every script | exit 0 | exit 0 |
+
+The release check (`gh release view v2.2.0`) belongs to Phase 4's pull request.
+Also on this branch, generated and in no phase: the fleet pack refresh
+(`.adr/packs/decisions.pack`) and the `AGENTS.md` block.
+
+## Decision log
+
+- 2027-01-01: Codex's two carried findings are done: the live paging probe is a
+  capture note in the fixture's README, and a repeated `tools=` field or tool
+  name is refused.
+- 2027-01-01: implemented by hand, not through relais: its profile runs
+  `make check` under a 1200 s limit, and the baseline had passed 18 minutes
+  without finishing on the loaded host.
 
 <!-- panel: repos=greensummit adds=contract reviewers=architect,backend,lang:rust,platform,po,tui,unix body-sha=a22cf0b5d063 -->
