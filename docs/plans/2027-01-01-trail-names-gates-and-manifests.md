@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 branch: prog/follow-ups/f527-greensummit-version-route-names-covered-gates
 repos: [greensummit]
 ticket: decisions:follow-ups/f527-greensummit-version-route-names-covered-gates
@@ -104,10 +104,12 @@ knowingly.
 - 2027-01-01 — f524 (#17) edits other lines of `reuse/reuse.sh` and the same
   changelog section; whichever merges second rebases.
 - 2027-01-01 — the manifest message became `the manifest <path> cannot be read
-  unambiguously: it must be a regular UTF-8 file of at most 1 MiB, well formed`,
+  unambiguously: it must exist as a regular UTF-8 file of at most 1 MiB, well formed`,
   after the code review: the trail already wraps it in parentheses.
 - 2027-01-01 — a per-route line the trail already holds is not written again,
-  because two mixed blocks alike would otherwise alternate (code review).
+  because two mixed blocks alike would otherwise alternate (code review). Tree
+  and canonical lines keep the adjacent rule. `verify.sh` keeps it for every
+  line: it never writes two lines for a block, so only distant repeats differ.
 - 2027-01-01 — the vendored fleet pack is refreshed on this branch, as the
   worktree-task start asks; no phase names it.
 
@@ -147,11 +149,13 @@ Observed on 2027-01-01, on the tree rebased on 2.2.0 (#18, #19):
 | `reuse.sh` against the fake forge, `gates=build:<sha>,` | the gates run | `reused=false`, malformed annotation |
 | `reuse.sh`, 64- and 65-character names | kept; refused | 64 read back; 65 exits 2 naming `64 characters`, and is malformed when forged |
 | dedup test with the guard reverted | fails | fails |
+| trailing-comma test with the guard removed | fails | fails |
 
 ## Implementation review
 
 - implementation-review (opus), round 1: approve-with-changes; results recorded, `{ path, .. }` in the changelog, pack bump logged; 146k, 70 s.
 - backend, lang:rust, unix, tui (sonnet), round 1: approve-with-changes; repeated lines, duplicate test helper, `Display` shape and message wording all fixed.
+- Delta: backend, lang:rust, unix approve; implementation-review and tui approve-with-changes: dedup narrowed to per-gate routes, message says `exist`; both fixed.
 
 ## Outcome
 
