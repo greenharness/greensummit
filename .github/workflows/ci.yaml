@@ -104,8 +104,9 @@ jobs:
         if: ${{ matrix.suite == 'sign-test' }}
         run: make fetch-test
         shell: bash
-      # Never skipped, for the same reason: no gate names reuse/. /bin comes
-      # first so that macOS runs the script under its own bash 3.2.
+      # Never skipped, for the same reason: no gate that runs this
+      # test has reuse/ among its inputs. /bin comes first so that macOS runs
+      # the script under its own bash 3.2.
       - name: reuse.sh
         if: ${{ matrix.suite == 'sign-test' && runner.os != 'Windows' }}
         run: |
@@ -113,8 +114,15 @@ jobs:
           bash --version | head -n 1
           make reuse-test
         shell: bash
-      # The action hands `tools` to the script: an empty version must fail the
-      # record. Dropped on the way, the same step would succeed.
+      # The action hands `tools` to the script: a version is recorded, and an
+      # empty one fails the record. Dropped on the way, both would succeed;
+      # misspelled, both would fail.
+      - if: ${{ matrix.suite == 'sign-test' && runner.os != 'Windows' }}
+        uses: ./reuse
+        with:
+          mode: record
+          gates: x=true
+          tools: x=1
       - id: reuse_tools
         if: ${{ matrix.suite == 'sign-test' && runner.os != 'Windows' }}
         continue-on-error: true

@@ -117,7 +117,7 @@ tool_pairs() { # tools-text
 case $mode in
 record)
     pairs=$(gate_pairs "$gates") || exit 2
-    tool_pairs "$tools" || { echo "reuse.sh: $tool_error, as rustc=1.89.0; check the step that looks the version up" >&2; exit 2; }
+    tool_pairs "$tools" || { echo "reuse.sh: $tool_error; --tools takes one line a tool, as rustc=1.89.0" >&2; exit 2; }
     tree=$(git rev-parse 'HEAD^{tree}') || { echo "reuse.sh: no tree at HEAD" >&2; exit 1; }
     printf '::notice title=%s::tree=%s platform=%s gates=%s%s\n' "$TITLE" "$tree" "$platform" "$pairs" "${tool_list:+ tools=$tool_list}"
     exit 0
