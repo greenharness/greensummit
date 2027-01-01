@@ -1,0 +1,20 @@
+greengate-provenance-v1
+commit 3e224fd1e392a954f9db490f7f4d220cacf73e65
+tree 8bf0d1f19452e97eb93b707f061d45f953c5802e
+canon a82d62d2c0dc968ca3915d1e58d29a7a450962d8
+patch 91cd1f91e8fcfdf875afbb71cdc04bb6d3571141
+plan docs/plans/2027-01-01-trail-names-gates-and-manifests.md efa1b5358c45948c2188982a9757c3ac6d0884fb2c06341c6860d16a9e047225
+review reviewed 84aef7eff4c23b93175dee3215c542cd0b49190ef323bae40d53858bf1bea820
+code-review backend carried ec3e8423253407540e5f91e552de4f2727f6b3031cfee0751a354e9565046ac1
+code-review lang:rust carried ec3e8423253407540e5f91e552de4f2727f6b3031cfee0751a354e9565046ac1
+code-review unix carried ec3e8423253407540e5f91e552de4f2727f6b3031cfee0751a354e9565046ac1
+code-review tui reviewed 84aef7eff4c23b93175dee3215c542cd0b49190ef323bae40d53858bf1bea820
+preview not-required
+producer greenbelay 6.40.0
+
+-----BEGIN SSH SIGNATURE-----
+U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAg7UOvJ8myo4dhW907VFty7T/bUV
+RFQerK+MWJ4bjChwcAAAAUZ3JlZW5nYXRlLXByb3ZlbmFuY2UAAAAAAAAABnNoYTUxMgAA
+AFMAAAALc3NoLWVkMjU1MTkAAABA51m3EJQ3KFIUI1+GeRph9VBOFw/NS75NmoIg3aVZEL
+n90pxazUgsC0YEahpnd+j9jeUeAfEejfQC2P29M6nzBg==
+-----END SSH SIGNATURE-----
